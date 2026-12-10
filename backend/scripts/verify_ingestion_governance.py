@@ -350,19 +350,11 @@ async def verify_antivirus() -> dict[str, Any]:
 
 
 class _PendingRows:
-    def __init__(self, session: "_PendingScanSession") -> None:
-        self.session = session
+    def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+        self._rows = rows
 
     def all(self) -> list[tuple[Any, ...]]:
-        return [
-            (
-                self.session.job.id,
-                self.session.document.id,
-                self.session.version.id,
-                self.session.version.file_path,
-                self.session.version.scan_status,
-            )
-        ]
+        return list(self._rows)
 
 
 class _PendingScanSession:
@@ -379,8 +371,28 @@ class _PendingScanSession:
         return False
 
     async def execute(self, statement) -> _PendingRows:
-        del statement
-        return _PendingRows(self)
+        scan_status = statement.compile().params.get("scan_status_1")
+        if scan_status == "clean":
+            rows = (
+                [(self.job.id, self.job.type)]
+                if self.version.scan_status == "clean"
+                else []
+            )
+            return _PendingRows(rows)
+        rows = (
+            [
+                (
+                    self.job.id,
+                    self.job.type,
+                    self.document.id,
+                    self.version.id,
+                    self.version.file_path,
+                )
+            ]
+            if self.version.scan_status == "pending"
+            else []
+        )
+        return _PendingRows(rows)
 
     async def get(self, model, object_id, **kwargs):
         del kwargs
