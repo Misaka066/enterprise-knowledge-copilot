@@ -272,7 +272,7 @@ infra/scripts/run-fault-injection.sh --scenario timeout --command 'YOUR_INTEGRAT
 
 日常排查先看 `/ready`、结构化日志中的 `request_id/trace_id`、Grafana 和 Admin runtime health，再决定是否切换 fallback 或回滚。不要以“感觉效果正常”替代评测、SLO 或恢复演练证据。
 
-本地开发、前端验证、日常任务排查与隔离 acceptance 可继续使用根目录 README 和 `output/acceptance`；它们不替代本生产 runbook。
+本地开发、前端验证、日常任务排查与隔离 acceptance 可继续使用根目录 README 和 `infra/acceptance`；它们不替代本生产 runbook。
 
 ## 文档摄入质量治理
 

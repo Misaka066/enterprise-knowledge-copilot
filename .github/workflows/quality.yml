@@ -444,7 +444,7 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
       - name: Start isolated acceptance stack
-        run: docker compose -f output/acceptance/docker-compose.yml up -d --build
+        run: docker compose -f infra/acceptance/docker-compose.yml up -d --build
       - name: Wait for the application
         shell: pwsh
         run: |
@@ -460,14 +460,14 @@ jobs:
           throw "Acceptance stack did not become ready"
       - name: Run deterministic API acceptance
         shell: pwsh
-        run: ./output/acceptance/run_api_acceptance.ps1
+        run: ./infra/acceptance/run_api_acceptance.ps1
       - name: Run browser acceptance
         working-directory: frontend
         run: npm run test:e2e
       - name: Verify readiness fails closed and recovers across dependency outages
         shell: bash
         run: |
-          compose=(docker compose -f output/acceptance/docker-compose.yml)
+          compose=(docker compose -f infra/acceptance/docker-compose.yml)
           assert_not_ready() {
             local dependency="$1"
             local status
@@ -506,7 +506,7 @@ jobs:
           wait_until_ready postgres
       - name: Show acceptance logs on failure
         if: failure()
-        run: docker compose -f output/acceptance/docker-compose.yml logs --no-color
+        run: docker compose -f infra/acceptance/docker-compose.yml logs --no-color
       - name: Remove isolated acceptance stack
         if: always()
-        run: docker compose -f output/acceptance/docker-compose.yml down --volumes --remove-orphans
+        run: docker compose -f infra/acceptance/docker-compose.yml down --volumes --remove-orphans

@@ -1,0 +1,109 @@
+x-backend-environment: &backend-environment
+  DEBUG: "true"
+  JWT_SECRET: acceptance-only-secret
+  ADMIN_EMAIL: admin@example.com
+  ADMIN_PASSWORD: admin-demo-2026
+  DEMO_BOOTSTRAP_ENABLED: "true"
+  # Disposable acceptance account, matching responsive-viewports.spec.ts.
+  DEMO_EMAIL: demo@example.com
+  DEMO_PASSWORD: Vault-Board-7qN3sR4kW2
+  DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/ekc
+  REDIS_URL: redis://redis:6379/0
+  UPLOAD_DIR: /data/uploads
+  CORS_ORIGINS: '["http://localhost:${ACCEPTANCE_FRONTEND_PORT:-3000}","http://127.0.0.1:${ACCEPTANCE_FRONTEND_PORT:-3000}"]'
+  LLM_PROVIDER: ${LLM_PROVIDER:-dev}
+  LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-dev-llm}
+  LLM_CATALOG_PROVIDER_ID: ${LLM_CATALOG_PROVIDER_ID:-}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-dev}
+  EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://api.openai.com/v1}
+  EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-dev-embedding}
+  EMBEDDING_DIM: ${EMBEDDING_DIM:-1024}
+  EMBEDDING_CATALOG_PROVIDER_ID: ${EMBEDDING_CATALOG_PROVIDER_ID:-}
+  RERANK_PROVIDER: ${RERANK_PROVIDER:-dev}
+  RERANK_BASE_URL: ${RERANK_BASE_URL:-https://api.openai.com/v1}
+  RERANK_API_KEY: ${RERANK_API_KEY:-}
+  RERANK_MODEL: ${RERANK_MODEL:-bge-reranker-v2-m3}
+  RERANK_CATALOG_PROVIDER_ID: ${RERANK_CATALOG_PROVIDER_ID:-}
+  VISION_PROVIDER: ${VISION_PROVIDER:-dev}
+  OCR_PROVIDER: ${OCR_PROVIDER:-dev}
+  PROVIDER_CREDENTIALS_ENCRYPTION_KEY: ${PROVIDER_CREDENTIALS_ENCRYPTION_KEY:-}
+  TICKET_PROVIDER: local
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ekc
+    ports:
+      - "${ACCEPTANCE_POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ekc"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7
+    ports:
+      - "${ACCEPTANCE_REDIS_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: ../../backend
+    command: "true"
+    environment:
+      <<: *backend-environment
+      RUN_MIGRATIONS: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - uploads:/data/uploads
+
+  backend:
+    build: ../../backend
+    environment: *backend-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${ACCEPTANCE_BACKEND_PORT:-8000}:8000"
+    volumes:
+      - uploads:/data/uploads
+
+  worker:
+    build: ../../backend
+    command: arq app.worker.settings.WorkerSettings
+    environment: *backend-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - uploads:/data/uploads
+
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        NEXT_PUBLIC_API_BASE: "http://127.0.0.1:${ACCEPTANCE_BACKEND_PORT:-8000}/api/v1"
+    depends_on:
+      - backend
+    ports:
+      - "${ACCEPTANCE_FRONTEND_PORT:-3000}:3000"
+
+volumes:
+  pgdata:
+  uploads:
