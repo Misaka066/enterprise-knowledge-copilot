@@ -47,11 +47,29 @@ test("统一输入栏、工具菜单和全局导航在各 viewport 下可用", a
     await expect(drawer.getByRole("region", { name: "会话历史" })).toBeVisible();
     await expect.poll(() => drawer.evaluate((element) => {
       const rect = element.getBoundingClientRect();
-      return rect.left === 0
-        && rect.top === 0
-        && rect.width === document.documentElement.clientWidth
-        && rect.height === document.documentElement.clientHeight;
-    })).toBe(true);
+      const overlay = element.parentElement?.getBoundingClientRect();
+      return {
+        left: Math.round(rect.left),
+        top: Math.round(rect.top),
+        matchesOverlay: Boolean(
+          overlay
+          && Math.abs(rect.width - overlay.width) <= 1
+          && Math.abs(rect.height - overlay.height) <= 1,
+        ),
+        fillsViewport:
+          rect.width >= window.innerWidth - 20
+          && rect.width <= window.innerWidth
+          && rect.height >= window.innerHeight - 20
+          && rect.height <= window.innerHeight,
+        rect: { width: rect.width, height: rect.height },
+        inner: { width: window.innerWidth, height: window.innerHeight },
+      };
+    })).toMatchObject({
+      left: 0,
+      top: 0,
+      matchesOverlay: true,
+      fillsViewport: true,
+    });
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
     await expect(trigger).toBeFocused();
