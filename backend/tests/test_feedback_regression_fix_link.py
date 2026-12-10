@@ -300,8 +300,9 @@ class LifecycleCallSitesTest(unittest.IsolatedAsyncioTestCase):
                 order.append("scalars")
                 return []
 
-            async def execute(self, _statement):
-                order.append("execute")
+            async def execute(self, statement):
+                table = getattr(getattr(statement, "table", None), "name", "")
+                order.append(f"execute:{table}" if table else "execute")
 
             async def delete(self, _item):
                 order.append("delete")
@@ -310,7 +311,10 @@ class LifecycleCallSitesTest(unittest.IsolatedAsyncioTestCase):
         actor = uuid.uuid4()
         with patch.object(document_service, "on_fix_content_changed", new=hook):
             await document_service.delete_document_with_dependencies(_Db(), document, actor_id=actor)
-        self.assertEqual("hook", order[0])
+        hook_index = order.index("hook")
+        self.assertEqual(["execute:ingest_jobs"], order[:hook_index])
+        self.assertLess(hook_index, order.index("execute:document_versions"))
+        self.assertLess(hook_index, order.index("delete"))
         hook.assert_awaited_once()
         self.assertEqual(document.id, hook.await_args.args[1])
         self.assertEqual({"reason": "deleted", "actor_id": actor}, hook.await_args.kwargs)
