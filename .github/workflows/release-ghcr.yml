@@ -1,0 +1,180 @@
+name: Build Release Images
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release-gate:
+    name: Verify release revision
+    uses: ./.github/workflows/quality.yml
+    permissions:
+      contents: read
+
+  build:
+    needs: release-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      REGISTRY: ghcr.io
+      BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/ekc-backend
+      FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/ekc-frontend
+      TOOLS_IMAGE: ghcr.io/${{ github.repository_owner }}/ekc-acceptance-tools
+      CADDY_IMAGE: ghcr.io/${{ github.repository_owner }}/ekc-caddy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push backend/worker image
+        id: backend
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.BACKEND_IMAGE }}:${{ github.sha }}
+      - name: Build and push frontend image
+        id: frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          platforms: linux/amd64
+          push: true
+          build-args: NEXT_PUBLIC_API_BASE=/api/v1
+          tags: ${{ env.FRONTEND_IMAGE }}:${{ github.sha }}
+      - name: Build and push acceptance tool image
+        id: tools
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile.tools
+          platforms: linux/amd64
+          push: true
+          build-args: RUNTIME_IMAGE=${{ env.BACKEND_IMAGE }}@${{ steps.backend.outputs.digest }}
+          tags: ${{ env.TOOLS_IMAGE }}:${{ github.sha }}
+      - name: Build and push patched Caddy image
+        id: caddy
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/Dockerfile.caddy
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.CADDY_IMAGE }}:${{ github.sha }}
+      - name: Verify Caddy security backport
+        shell: bash
+        run: |
+          source infra/scripts/lib.sh
+          docker pull "${CADDY_IMAGE}@${{ steps.caddy.outputs.digest }}"
+          check_caddy_security_image "${CADDY_IMAGE}@${{ steps.caddy.outputs.digest }}"
+      - name: Scan release images
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/image-security"
+          scan_failed=0
+          for image in "${BACKEND_IMAGE}@${{ steps.backend.outputs.digest }}" "${FRONTEND_IMAGE}@${{ steps.frontend.outputs.digest }}" "${TOOLS_IMAGE}@${{ steps.tools.outputs.digest }}"; do
+            label=backend
+            [[ "$image" != "${FRONTEND_IMAGE}@"* ]] || label=frontend
+            [[ "$image" != "${TOOLS_IMAGE}@"* ]] || label=tools
+            runtime=backend
+            [[ "$label" != frontend ]] || runtime=frontend
+            if ! infra/scripts/scan-image.sh "$image" "$RUNNER_TEMP/image-security/$label" "infra/security/no-exceptions.vex.json" "$runtime"; then
+              scan_failed=1
+            fi
+          done
+          if ! infra/scripts/scan-image.sh "${CADDY_IMAGE}@${{ steps.caddy.outputs.digest }}" "$RUNNER_TEMP/image-security/caddy" "infra/security/no-exceptions.vex.json" caddy; then
+            scan_failed=1
+          fi
+          while IFS=$'\t' read -r label image; do
+            if ! infra/scripts/scan-image.sh "$image" "$RUNNER_TEMP/image-security/infrastructure-$label" "infra/security/no-exceptions.vex.json" infrastructure; then
+              scan_failed=1
+            fi
+          done < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for name, image in json.loads(Path('infra/security/infrastructure-images.json').read_text()).items():
+              print(name + '\t' + image)
+          PY
+          )
+          exit "$scan_failed"
+      - name: Preserve image security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-image-security
+          path: ${{ runner.temp }}/image-security/
+          if-no-files-found: warn
+      - name: Download prior approved release manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          previous_asset="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+            --jq '.[] | select(.draft == false) | .assets[]? | select(.name == "release-manifest.json") | .url' \
+            | head -n 1 || true)"
+          if [[ -n "$previous_asset" ]]; then
+            gh api -H 'Accept: application/octet-stream' "$previous_asset" > "$RUNNER_TEMP/previous-release-manifest.json"
+          fi
+      - name: Generate immutable release manifest
+        id: manifest
+        shell: bash
+        run: |
+          revision="$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          path = sorted(Path('backend/alembic/versions').glob('*.py'))[-1]
+          match = re.search(r'^revision:\s*str\s*=\s*["\']([^"\']+)', path.read_text(encoding='utf-8'), re.M)
+          if not match:
+              raise SystemExit('could not determine Alembic revision')
+          print(match.group(1))
+          PY
+          )"
+          previous="$RUNNER_TEMP/previous-release-manifest.json"
+          # The first release has no prior immutable image. Every later release
+          # obtains the previous manifest from its GitHub Release asset.
+          rollback_args=()
+          if [[ -f "$previous" ]]; then
+            rollback_args=(--rollback-manifest "$previous")
+          fi
+          git archive --format=tar --output "$RUNNER_TEMP/release-source.tar" "$GITHUB_SHA"
+          infra/scripts/write-release-manifest.sh \
+            --backend-image "${BACKEND_IMAGE}@${{ steps.backend.outputs.digest }}" \
+            --worker-image "${BACKEND_IMAGE}@${{ steps.backend.outputs.digest }}" \
+            --frontend-image "${FRONTEND_IMAGE}@${{ steps.frontend.outputs.digest }}" \
+            --tools-image "${TOOLS_IMAGE}@${{ steps.tools.outputs.digest }}" \
+            --caddy-image "${CADDY_IMAGE}@${{ steps.caddy.outputs.digest }}" \
+            --git-sha "${GITHUB_SHA}" \
+            --source-tree-sha256 "$(sha256sum "$RUNNER_TEMP/release-source.tar" | cut -d' ' -f1)" \
+            --alembic-revision "$revision" \
+            --config-version "${GITHUB_SHA}" \
+            --output "$RUNNER_TEMP/release-manifest.json" \
+            "${rollback_args[@]}"
+          echo "path=$RUNNER_TEMP/release-manifest.json" >> "$GITHUB_OUTPUT"
+      - name: Upload release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest-${{ github.sha }}
+          path: |
+            ${{ steps.manifest.outputs.path }}
+            ${{ runner.temp }}/release-source.tar
+      - name: Publish release manifest asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${{ steps.manifest.outputs.path }}#release-manifest.json" "$RUNNER_TEMP/release-source.tar#release-source.tar" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${{ steps.manifest.outputs.path }}#release-manifest.json" "$RUNNER_TEMP/release-source.tar#release-source.tar" --generate-notes
+          fi

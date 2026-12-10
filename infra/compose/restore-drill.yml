@@ -1,0 +1,58 @@
+# Ephemeral, isolated recovery environment. Invoke with an explicit
+# --project-name from restore-drill.sh; it never joins production networks or volumes.
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE from the release manifest}
+    env_file: ${EKC_ENV_FILE:?Set EKC_ENV_FILE to the deployment environment file}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-ekc}
+    volumes:
+      - restore-pgdata:/var/lib/postgresql/data
+      - ${RESTORE_DUMP_PATH:?Set RESTORE_DUMP_PATH}:/backup/ekc.dump:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-ekc}"]
+      interval: 5s
+      timeout: 5s
+      retries: 18
+    networks: [restore]
+
+  redis:
+    image: ${REDIS_IMAGE:?Set REDIS_IMAGE from the release manifest}
+    networks: [restore]
+
+  backend:
+    image: ${EKC_BACKEND_IMAGE:?Set EKC_BACKEND_IMAGE from the backup release manifest}
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    env_file: ${EKC_ENV_FILE:?Set EKC_ENV_FILE to the deployment environment file}
+    environment:
+      RELEASE_SOURCE_TREE_SHA256: ${RELEASE_SOURCE_TREE_SHA256:?Set RELEASE_SOURCE_TREE_SHA256 from the release manifest}
+      RELEASE_IMAGE_DIGEST: ${RELEASE_IMAGE_DIGEST:?Set RELEASE_IMAGE_DIGEST from the backup release manifest}
+      RUN_MIGRATIONS: "0"
+      DEMO_ACCESS_ENABLED: "false"
+      DEMO_BOOTSTRAP_ENABLED: "false"
+      LLM_PROVIDER: dev
+      EMBEDDING_PROVIDER: dev
+      EMBEDDING_MODEL: dev-embedding
+      RERANK_PROVIDER: none
+      DEBUG: "false"
+      ENVIRONMENT: restore-drill
+      GIT_SHA: ${RELEASE_GIT_SHA:?Set RELEASE_GIT_SHA from the backup release manifest}
+      METRICS_ENABLED: "false"
+    volumes:
+      - ${RESTORE_UPLOADS_DIR:?Set RESTORE_UPLOADS_DIR}:/data/uploads
+      - ${RESTORE_MANIFEST_PATH:?Set RESTORE_MANIFEST_PATH}:/restore/backup-manifest.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [restore]
+
+volumes:
+  restore-pgdata:
+
+networks:
+  restore:
+    internal: true

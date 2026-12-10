@@ -1,0 +1,180 @@
+groups:
+  - name: ekc-slo
+    rules:
+      - alert: ApiErrorBudgetBurn
+        expr: |
+          (
+            sum(rate(ekc_http_requests_total{status_class=~"5xx"}[5m])) /
+            clamp_min(sum(rate(ekc_http_requests_total[5m])), 0.001)
+          ) > 0.005
+          and
+          (
+            sum(rate(ekc_http_requests_total{status_class=~"5xx"}[1h])) /
+            clamp_min(sum(rate(ekc_http_requests_total[1h])), 0.001)
+          ) > 0.0025
+        for: 10m
+        labels:
+          severity: page
+          service: ekc
+        annotations:
+          summary: API error budget is burning too quickly
+
+      - alert: ProviderErrorRateHigh
+        expr: |
+          sum(rate(ekc_provider_requests_total{outcome=~"error|stream_error|circuit_open"}[10m])) by (provider, model, capability) /
+          clamp_min(sum(rate(ekc_provider_requests_total[10m])) by (provider, model, capability), 0.001) > 0.01
+        for: 10m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: Provider error rate exceeds 1%
+
+      - alert: ReadToolErrorRateHigh
+        expr: |
+          sum(rate(ekc_tool_executions_total{mode="read",outcome=~"failed|timeout"}[10m])) by (tool) /
+          clamp_min(sum(rate(ekc_tool_executions_total{mode="read"}[10m])) by (tool), 0.001) > 0.01
+        for: 10m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: Read tool error rate exceeds 1%
+
+      - alert: RagTtftP95Exceeded
+        expr: |
+          histogram_quantile(0.95, sum(rate(ekc_rag_time_to_first_token_seconds_bucket[10m])) by (le)) > 5
+        for: 10m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: RAG TTFT P95 exceeds 5 seconds
+
+      - alert: RagCompletionP95Exceeded
+        expr: |
+          histogram_quantile(0.95, sum(rate(ekc_rag_completion_duration_seconds_bucket[10m])) by (le)) > 20
+        for: 10m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: RAG completion P95 exceeds 20 seconds
+
+      - alert: RagCompletionP99Exceeded
+        expr: |
+          histogram_quantile(0.99, sum(rate(ekc_rag_completion_duration_seconds_bucket[10m])) by (le)) > 45
+        for: 10m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: RAG completion P99 exceeds 45 seconds
+
+      - alert: ProviderCircuitOpened
+        expr: increase(ekc_provider_circuit_transitions_total{state="open"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: Provider circuit opened
+
+      - alert: ProviderFailoverActivated
+        expr: increase(ekc_provider_failovers_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: Provider failover activated
+
+      - alert: BudgetCircuitOpened
+        expr: increase(ekc_budget_circuit_open_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: Model budget circuit opened
+
+      - alert: ApprovalWaitExceeded
+        expr: ekc_oldest_pending_approval_seconds > 86400
+        for: 15m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: An external-write approval has been pending for more than 24 hours
+
+      - alert: ApprovalSafetyViolation
+        expr: increase(ekc_approval_safety_violations_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: page
+          service: ekc
+        annotations:
+          summary: Approval safety invariant was violated
+
+      - alert: DocumentReviewWaitExceeded
+        expr: ekc_ingest_review_oldest_seconds > 86400
+        for: 15m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: A document candidate has waited for review for more than 24 hours
+
+      - alert: AntivirusBacklog
+        expr: ekc_ingest_scan_pending > 0
+        for: 10m
+        labels:
+          severity: page
+          service: ekc
+        annotations:
+          summary: Uploads are waiting for antivirus scanning
+
+      - alert: FailedDocumentIndexed
+        expr: ekc_ingest_failed_indexed > 0
+        for: 0m
+        labels:
+          severity: page
+          service: ekc
+        annotations:
+          summary: A failed-quality document version is marked indexed
+
+      - alert: DocumentQualityFailureSpike
+        expr: increase(ekc_ingest_quality_results_total{outcome="failed"}[15m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: Document quality failure volume increased abnormally
+
+      - alert: ExternalWriteIndeterminate
+        expr: increase(ekc_external_write_indeterminate_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: page
+          service: ekc
+        annotations:
+          summary: An external write requires query-only reconciliation
+
+      - alert: BackupStale
+        expr: time() - ekc_backup_last_success_unixtime > 93600
+        for: 15m
+        labels:
+          severity: page
+          service: ekc
+        annotations:
+          summary: No successful backup recorded for 26 hours
+
+      - alert: RestoreDrillStale
+        expr: time() - ekc_restore_drill_last_success_unixtime > 3024000
+        for: 1h
+        labels:
+          severity: warning
+          service: ekc
+        annotations:
+          summary: No successful isolated restore drill recorded for 35 days

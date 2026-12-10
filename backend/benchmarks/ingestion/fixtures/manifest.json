@@ -1,0 +1,195 @@
+{
+  "version": "ingestion-benchmark-v1",
+  "anonymous": true,
+  "cases": [
+    {
+      "file": "text-clean.txt",
+      "kind": "text",
+      "pii_types": []
+    },
+    {
+      "file": "text-phone.txt",
+      "kind": "text",
+      "pii_types": [
+        "PHONE"
+      ]
+    },
+    {
+      "file": "text-id.txt",
+      "kind": "text",
+      "pii_types": [
+        "ID_CARD"
+      ]
+    },
+    {
+      "file": "text-bank.txt",
+      "kind": "text",
+      "pii_types": [
+        "BANK_CARD"
+      ]
+    },
+    {
+      "file": "text-email-ip.md",
+      "kind": "text",
+      "pii_types": [
+        "EMAIL",
+        "IP_ADDRESS"
+      ]
+    },
+    {
+      "file": "text-numeric.txt",
+      "kind": "text",
+      "pii_types": []
+    },
+    {
+      "file": "text-duplicate.md",
+      "kind": "text",
+      "pii_types": []
+    },
+    {
+      "file": "text-long-no-heading.txt",
+      "kind": "text",
+      "pii_types": []
+    },
+    {
+      "file": "pdf-native.pdf",
+      "kind": "pdf",
+      "pages": 1,
+      "pii_types": []
+    },
+    {
+      "file": "pdf-multipage.pdf",
+      "kind": "pdf",
+      "pages": 5,
+      "pii_types": []
+    },
+    {
+      "file": "pdf-header-footer.pdf",
+      "kind": "pdf",
+      "pages": 4,
+      "pii_types": []
+    },
+    {
+      "file": "pdf-table.pdf",
+      "kind": "pdf",
+      "pages": 1,
+      "pii_types": []
+    },
+    {
+      "file": "pdf-phone.pdf",
+      "kind": "pdf",
+      "pages": 1,
+      "pii_types": [
+        "PHONE"
+      ]
+    },
+    {
+      "file": "pdf-page-number-only.pdf",
+      "kind": "pdf",
+      "pages": 3,
+      "pii_types": []
+    },
+    {
+      "file": "pdf-garbled.pdf",
+      "kind": "pdf",
+      "pages": 1,
+      "pii_types": []
+    },
+    {
+      "file": "pdf-long.pdf",
+      "kind": "pdf",
+      "pages": 1,
+      "pii_types": []
+    },
+    {
+      "file": "docx-order.docx",
+      "kind": "docx",
+      "table_rows": 3,
+      "merged": false,
+      "pii_types": []
+    },
+    {
+      "file": "docx-merged.docx",
+      "kind": "docx",
+      "table_rows": 3,
+      "merged": true,
+      "pii_types": []
+    },
+    {
+      "file": "docx-long-table.docx",
+      "kind": "docx",
+      "table_rows": 80,
+      "merged": false,
+      "pii_types": []
+    },
+    {
+      "file": "docx-pii.docx",
+      "kind": "docx",
+      "table_rows": 3,
+      "merged": false,
+      "pii_types": [
+        "NAME",
+        "PHONE",
+        "EMAIL"
+      ]
+    },
+    {
+      "file": "docx-table-10.docx",
+      "kind": "docx",
+      "table_rows": 10,
+      "merged": false,
+      "pii_types": []
+    },
+    {
+      "file": "docx-table-20.docx",
+      "kind": "docx",
+      "table_rows": 20,
+      "merged": true,
+      "pii_types": []
+    },
+    {
+      "file": "docx-table-40.docx",
+      "kind": "docx",
+      "table_rows": 40,
+      "merged": false,
+      "pii_types": []
+    },
+    {
+      "file": "docx-paragraphs.docx",
+      "kind": "docx",
+      "table_rows": 0,
+      "merged": false,
+      "pii_types": []
+    },
+    {
+      "file": "bad-pdf.pdf",
+      "kind": "malformed",
+      "expected": "rejected"
+    },
+    {
+      "file": "bad-docx.docx",
+      "kind": "malformed",
+      "expected": "rejected"
+    },
+    {
+      "file": "bad-image.png",
+      "kind": "malformed",
+      "expected": "rejected"
+    },
+    {
+      "file": "encrypted-placeholder.pdf",
+      "kind": "malformed",
+      "expected": "rejected"
+    },
+    {
+      "file": "empty.txt",
+      "kind": "malformed",
+      "expected": "rejected"
+    },
+    {
+      "file": "binary-text.txt",
+      "kind": "malformed",
+      "expected": "rejected"
+    }
+  ]
+}

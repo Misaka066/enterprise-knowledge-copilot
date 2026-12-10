@@ -1,0 +1,5 @@
+| 部门 | 外发审批人岗位 | 审批邮箱 | 备用审批邮箱 |
+| 研发中心 | 研发中心安全接口人 | rd-security@svc.chengwan.example | rd-office@svc.chengwan.example |
+| 市场部 | 市场部行政 | mkt-admin@svc.chengwan.example | 无 |
+| 财务部 | 财务部信息安全员 | fin-sec@svc.chengwan.example | fin-office@svc.chengwan.example |
+| 法务部 | 法务部主管助理 | legal-office@svc.chengwan.example | 无 |

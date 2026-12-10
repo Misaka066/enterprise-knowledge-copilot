@@ -1,0 +1,7 @@
+| 邮箱地址 | 所属部门 | 用途 | 管理员人数 | 容量 |
+| hr-recruit@svc.chengwan.example | 人力资源部 | 招聘简历接收 | 3 | 50GB |
+| purchase-rfq@svc.chengwan.example | 采购部 | 供应商询价 | 2 | 100GB |
+| finance-ap@svc.chengwan.example | 财务部 | 应付账款对账 | 4 | 50GB |
+| legal-contract@svc.chengwan.example | 法务部 | 合同送审 | 2 | 50GB |
+| it-notice@svc.chengwan.example | 信息技术部 | 系统通知发送 | 2 | 50GB |
+| mkt-media@svc.chengwan.example | 市场部 | 媒体合作 | 3 | 100GB |

@@ -1,0 +1,5 @@
+services:
+  clamav:
+    ports:
+      - "127.0.0.1:${CLAMAV_VERIFY_PORT:-3310}:3310"
+

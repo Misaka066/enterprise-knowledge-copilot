@@ -1,0 +1,107 @@
+name: Bootstrap Real Provider Baseline
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    name: Generate reviewed baseline artifact
+    runs-on: ubuntu-latest
+    environment: real-provider-baseline
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ekc
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ekc
+      REDIS_URL: redis://localhost:6379/0
+      UPLOAD_DIR: ${{ github.workspace }}/.tmp/uploads
+      JWT_SECRET: ci-real-provider-baseline-only
+      DEBUG: "true"
+      # Runtime fingerprint parity: local isolated runs, this workflow and the
+      # merge gate must evaluate the same generation/verification contract.
+      ENABLE_VERIFIER: "true"
+      ENABLE_REGENERATE: "true"
+      EVAL_MAX_COST_USD: ${{ secrets.EVAL_MAX_COST_USD }}
+      LLM_PROVIDER: ${{ secrets.EVAL_CANDIDATE_PROVIDER }}
+      LLM_BASE_URL: ${{ secrets.EVAL_CANDIDATE_BASE_URL }}
+      LLM_API_KEY: ${{ secrets.EVAL_CANDIDATE_API_KEY }}
+      LLM_MODEL: ${{ secrets.EVAL_CANDIDATE_MODEL }}
+      LLM_PRICING_MODE: custom
+      LLM_INPUT_COST_PER_MILLION: ${{ secrets.EVAL_CANDIDATE_INPUT_COST_PER_MILLION }}
+      LLM_OUTPUT_COST_PER_MILLION: ${{ secrets.EVAL_CANDIDATE_OUTPUT_COST_PER_MILLION }}
+      EMBEDDING_PROVIDER: ${{ secrets.EVAL_EMBEDDING_PROVIDER }}
+      EMBEDDING_BASE_URL: ${{ secrets.EVAL_EMBEDDING_BASE_URL }}
+      EMBEDDING_API_KEY: ${{ secrets.EVAL_EMBEDDING_API_KEY }}
+      EMBEDDING_MODEL: ${{ secrets.EVAL_EMBEDDING_MODEL }}
+      EMBEDDING_DIM: ${{ secrets.EVAL_EMBEDDING_DIM }}
+      EVAL_JUDGE_PROVIDER: ${{ secrets.EVAL_JUDGE_PROVIDER }}
+      EVAL_JUDGE_BASE_URL: ${{ secrets.EVAL_JUDGE_BASE_URL }}
+      EVAL_JUDGE_API_KEY: ${{ secrets.EVAL_JUDGE_API_KEY }}
+      EVAL_JUDGE_MODEL: ${{ secrets.EVAL_JUDGE_MODEL }}
+      EVAL_JUDGE_INPUT_COST_PER_MILLION: ${{ secrets.EVAL_JUDGE_INPUT_COST_PER_MILLION }}
+      EVAL_JUDGE_OUTPUT_COST_PER_MILLION: ${{ secrets.EVAL_JUDGE_OUTPUT_COST_PER_MILLION }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: uv sync --locked --all-groups
+      - name: Apply schema migrations
+        working-directory: backend
+        run: uv run --locked alembic upgrade head
+      - name: Seed isolated evaluation actor
+        working-directory: backend
+        run: uv run --locked python -m scripts.seed_admin
+      - name: Generate candidate baseline and review bundle
+        working-directory: backend
+        run: |
+          test -n "$EVAL_MAX_COST_USD"
+          uv run --locked python -m scripts.real_provider_eval \
+            --bootstrap \
+            --write-candidate \
+            --candidate "${{ github.workspace }}/.tmp/real-provider-baseline.candidate.json" \
+            --baseline evals/baselines/real_provider_it_ops_v1.json \
+            --output-dir "${{ github.workspace }}/.tmp/real-provider-baseline"
+      - name: Validate generated candidate artifact
+        working-directory: backend
+        run: |
+          uv run --locked python -m scripts.verify_eval_baseline \
+            --suite evals/real_provider_it_ops_v1.json \
+            --candidate \
+            --baseline "${{ github.workspace }}/.tmp/real-provider-baseline.candidate.json"
+      - name: Upload unapproved candidate artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-provider-baseline-${{ github.run_id }}
+          path: |
+            ${{ github.workspace }}/.tmp/real-provider-baseline.candidate.json
+            ${{ github.workspace }}/.tmp/real-provider-baseline/
+          if-no-files-found: warn
+          # The candidate and its review bundle are the input to an owner
+          # decision, so they must outlive the review itself.
+          retention-days: 90

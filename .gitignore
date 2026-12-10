@@ -1,0 +1,50 @@
+# env
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.local
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# node
+node_modules/
+.next/
+out/
+npm-debug.log*
+*.tsbuildinfo
+.next-dev-*.log
+
+# local review / browser automation artifacts
+.playwright-cli/
+.codegraph/
+frontend/test-results/
+frontend/playwright-report/
+output/
+tmp/
+
+# data / uploads
+backend/data/
+data/uploads/
+*.sqlite3
+.runtime/
+backend/artifacts/
+
+# os / editor
+.DS_Store
+._*
+.idea/
+.vscode/
+restic-password
+restic-repo/
+k6-raw.json

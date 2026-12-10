@@ -1,0 +1,41 @@
+{
+  "name": "ekc-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "lint": "eslint . --max-warnings 0",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit --incremental false",
+    "verify": "npm run check:fonts && npm run lint && npm run test:unit && npm run typecheck && npm run build && npm run check:fonts",
+    "check:fonts": "node --test scripts/check-fonts.test.cjs && node scripts/check-fonts.cjs",
+    "security:check": "node --test scripts/check-security.test.cjs && node scripts/check-security.cjs"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.51.0",
+    "next": "16.4.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "autoprefixer": "^10.4.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.5",
+    "jsdom": "^25.0.1",
+    "postcss": "8.5.32",
+    "tailwindcss": "^3.4.0",
+    "typescript": "^5.5.0",
+    "vite": "7.3.7",
+    "vitest": "5.1.0"
+  }
+}

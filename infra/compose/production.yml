@@ -1,0 +1,314 @@
+# Single-host production topology. Images are immutable digests supplied by the
+# release manifest; this file never builds application images on the host.
+name: ekc-production
+
+x-backend-common: &backend-common
+  image: ${EKC_BACKEND_IMAGE:?Set EKC_BACKEND_IMAGE to a pinned GHCR digest}
+  user: "10001:10001"
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  env_file: ${EKC_ENV_FILE:-.env}
+  environment:
+    DEBUG: "false"
+    DEMO_ACCESS_ENABLED: "false"
+    DEMO_BOOTSTRAP_ENABLED: "false"
+    RELEASE_SOURCE_TREE_SHA256: ${RELEASE_SOURCE_TREE_SHA256:?Set RELEASE_SOURCE_TREE_SHA256 from the release manifest}
+    RELEASE_IMAGE_DIGEST: ${RELEASE_IMAGE_DIGEST:?Set RELEASE_IMAGE_DIGEST from the release manifest}
+    GIT_SHA: ${RELEASE_GIT_SHA:?Set RELEASE_GIT_SHA from the release manifest}
+    ENVIRONMENT: production
+    METRICS_ENABLED: "true"
+  volumes:
+    - uploads:/data/uploads
+  networks:
+    - app
+    - data
+    - observability
+
+x-frontend-common: &frontend-common
+  image: ${EKC_FRONTEND_IMAGE:?Set EKC_FRONTEND_IMAGE to a pinned GHCR digest}
+  user: "10001:10001"
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  environment:
+    NODE_ENV: production
+  networks:
+    - app
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE from the release manifest}
+    env_file: ${EKC_ENV_FILE:-.env}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the deployment environment}
+      POSTGRES_DB: ${POSTGRES_DB:-ekc}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [data]
+
+  redis:
+    image: ${REDIS_IMAGE:?Set REDIS_IMAGE from the release manifest}
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [data]
+
+  clamav:
+    image: ${CLAMAV_IMAGE:?Set CLAMAV_IMAGE from the release manifest}
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    volumes:
+      - clamav-db:/var/lib/clamav
+    networks: [data]
+
+  migrate:
+    <<: *backend-common
+    entrypoint: ["python", "-m", "alembic"]
+    command: ["upgrade", "head"]
+    profiles: ["migration"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [data]
+
+  backend-blue:
+    <<: *backend-common
+    profiles: ["blue"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    environment:
+      DEBUG: "false"
+      DEMO_ACCESS_ENABLED: "false"
+      DEMO_BOOTSTRAP_ENABLED: "false"
+      RELEASE_SOURCE_TREE_SHA256: ${RELEASE_SOURCE_TREE_SHA256:?Set RELEASE_SOURCE_TREE_SHA256 from the release manifest}
+      RELEASE_IMAGE_DIGEST: ${RELEASE_IMAGE_DIGEST:?Set RELEASE_IMAGE_DIGEST from the release manifest}
+      GIT_SHA: ${RELEASE_GIT_SHA:?Set RELEASE_GIT_SHA from the release manifest}
+      ENVIRONMENT: production
+      METRICS_ENABLED: "true"
+      CLAMAV_ENABLED: "true"
+      CLAMAV_HOST: clamav
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  worker-blue:
+    <<: *backend-common
+    command: ["arq", "app.worker.settings.WorkerSettings"]
+    profiles: ["blue"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    environment:
+      DEBUG: "false"
+      DEMO_ACCESS_ENABLED: "false"
+      DEMO_BOOTSTRAP_ENABLED: "false"
+      RELEASE_SOURCE_TREE_SHA256: ${RELEASE_SOURCE_TREE_SHA256:?Set RELEASE_SOURCE_TREE_SHA256 from the release manifest}
+      RELEASE_IMAGE_DIGEST: ${RELEASE_IMAGE_DIGEST:?Set RELEASE_IMAGE_DIGEST from the release manifest}
+      GIT_SHA: ${RELEASE_GIT_SHA:?Set RELEASE_GIT_SHA from the release manifest}
+      ENVIRONMENT: production
+      METRICS_ENABLED: "true"
+      CLAMAV_ENABLED: "true"
+      CLAMAV_HOST: clamav
+
+  evaluation-worker-blue:
+    <<: *backend-common
+    command: ["arq", "app.worker.evaluation.WorkerSettings"]
+    profiles: ["blue"]
+    stop_grace_period: 3675s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "arq", "--check", "app.worker.evaluation.WorkerSettings"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  frontend-blue:
+    <<: *frontend-common
+    profiles: ["blue"]
+
+  backend-green:
+    <<: *backend-common
+    profiles: ["green"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    environment:
+      DEBUG: "false"
+      DEMO_ACCESS_ENABLED: "false"
+      DEMO_BOOTSTRAP_ENABLED: "false"
+      RELEASE_SOURCE_TREE_SHA256: ${RELEASE_SOURCE_TREE_SHA256:?Set RELEASE_SOURCE_TREE_SHA256 from the release manifest}
+      RELEASE_IMAGE_DIGEST: ${RELEASE_IMAGE_DIGEST:?Set RELEASE_IMAGE_DIGEST from the release manifest}
+      GIT_SHA: ${RELEASE_GIT_SHA:?Set RELEASE_GIT_SHA from the release manifest}
+      ENVIRONMENT: production
+      METRICS_ENABLED: "true"
+      CLAMAV_ENABLED: "true"
+      CLAMAV_HOST: clamav
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  worker-green:
+    <<: *backend-common
+    command: ["arq", "app.worker.settings.WorkerSettings"]
+    profiles: ["green"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    environment:
+      DEBUG: "false"
+      DEMO_ACCESS_ENABLED: "false"
+      DEMO_BOOTSTRAP_ENABLED: "false"
+      RELEASE_SOURCE_TREE_SHA256: ${RELEASE_SOURCE_TREE_SHA256:?Set RELEASE_SOURCE_TREE_SHA256 from the release manifest}
+      RELEASE_IMAGE_DIGEST: ${RELEASE_IMAGE_DIGEST:?Set RELEASE_IMAGE_DIGEST from the release manifest}
+      GIT_SHA: ${RELEASE_GIT_SHA:?Set RELEASE_GIT_SHA from the release manifest}
+      ENVIRONMENT: production
+      METRICS_ENABLED: "true"
+      CLAMAV_ENABLED: "true"
+      CLAMAV_HOST: clamav
+
+  evaluation-worker-green:
+    <<: *backend-common
+    command: ["arq", "app.worker.evaluation.WorkerSettings"]
+    profiles: ["green"]
+    stop_grace_period: 3675s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "arq", "--check", "app.worker.evaluation.WorkerSettings"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  frontend-green:
+    <<: *frontend-common
+    profiles: ["green"]
+
+  caddy:
+    image: ${CADDY_IMAGE:?Set CADDY_IMAGE from the release manifest}
+    # backend/frontend are profile-scoped colors. Deployment sequencing lives
+    # in deploy-blue-green.sh so this base service remains a valid Compose
+    # project before either color has been selected.
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:?Set CADDY_SITE_ADDRESS to a public DNS hostname}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for certificate renewal notices}
+    volumes:
+      # Mount the directory rather than one file so deploy-blue-green.sh can
+      # atomically replace Caddyfile and reload without recreating the proxy.
+      - ${CADDY_CONFIG_DIR:-./infra/caddy}:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+      - app
+
+  prometheus:
+    image: ${PROMETHEUS_IMAGE:?Set PROMETHEUS_IMAGE from the release manifest}
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle=false"
+    volumes:
+      - ./infra/observability/prometheus.production.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    networks: [observability]
+
+  grafana:
+    image: ${GRAFANA_IMAGE:?Set GRAFANA_IMAGE from the release manifest}
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [observability]
+
+  alertmanager:
+    image: ${ALERTMANAGER_IMAGE:?Set ALERTMANAGER_IMAGE from the release manifest}
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:?Set ALERT_WEBHOOK_URL before deploying}
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        escaped_url="$$(printf '%s' "$$ALERT_WEBHOOK_URL" | sed 's/[&|]/\\&/g')"
+        sed "s|__ALERT_WEBHOOK_URL__|$$escaped_url|g" /etc/alertmanager/alertmanager.yml.tmpl > /tmp/alertmanager.yml
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/alertmanager
+    volumes:
+      - ./infra/observability/alertmanager.yml.tmpl:/etc/alertmanager/alertmanager.yml.tmpl:ro
+      - alertmanager-data:/alertmanager
+    networks: [observability]
+
+volumes:
+  pgdata:
+  redis-data:
+  uploads:
+  caddy-data:
+  caddy-config:
+  prometheus-data:
+  clamav-db:
+  grafana-data:
+  alertmanager-data:
+
+networks:
+  edge:
+  app:
+  data:
+    internal: true
+  observability:
+    internal: true

@@ -1,0 +1,93 @@
+# Only used with an explicit, unique --project-name by local-release-rehearsal.py.
+x-api: &api
+  image: ${EKC_BACKEND_IMAGE:-${REHEARSAL_BACKEND_IMAGE:?}}
+  user: "10001:10001"
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  environment: &env
+    DATABASE_URL: postgresql+asyncpg://postgres:rehearsal-only@postgres/rehearsal_test
+    REDIS_URL: redis://redis/0
+    DEBUG: "false"
+    JWT_SECRET: rehearsal-only-secret-at-least-32-bytes
+    PROVIDER_CREDENTIALS_ENCRYPTION_KEY: bADEtSIg8GMXk0h6WWnlfyaj5LF5ps43Mk1kunzUklE=
+    AGENT_EXECUTION_ENCRYPTION_KEY: bADEtSIg8GMXk0h6WWnlfyaj5LF5ps43Mk1kunzUklE=
+    DEMO_ACCESS_ENABLED: "false"
+    DEMO_BOOTSTRAP_ENABLED: "false"
+    LLM_PROVIDER: dev
+    EMBEDDING_PROVIDER: dev
+    EMBEDDING_MODEL: dev-embedding
+    RERANK_PROVIDER: none
+    CLAMAV_ENABLED: "false"
+    RELEASE_SOURCE_TREE_SHA256: ${RELEASE_SOURCE_TREE_SHA256:-}
+    RELEASE_IMAGE_DIGEST: ${RELEASE_IMAGE_DIGEST:-}
+    UPLOAD_DIR: /data/uploads
+  volumes: [uploads:/data/uploads]
+services:
+  postgres:
+    image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
+    environment: {POSTGRES_USER: postgres, POSTGRES_PASSWORD: rehearsal-only, POSTGRES_DB: rehearsal_test}
+    volumes: [pgdata:/var/lib/postgresql/data]
+  redis:
+    image: ${REDIS_IMAGE:-redis:7@sha256:b6b6e3dc0c0952737748e55d5d885272840c7e42ba41ab1d5489f693419882f5}
+  migrate:
+    <<: *api
+    entrypoint: [python, -m, alembic]
+    command: [upgrade, head]
+  backend-blue:
+    <<: *api
+    environment: {<<: *env, GIT_SHA: rehearsal-blue}
+  backend-green:
+    <<: *api
+    environment: {<<: *env, GIT_SHA: rehearsal-green}
+  frontend-blue:
+    image: ${EKC_FRONTEND_IMAGE:-${REHEARSAL_FRONTEND_IMAGE:?}}
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment: {HOSTNAME: 0.0.0.0}
+  frontend-green:
+    image: ${EKC_FRONTEND_IMAGE:-${REHEARSAL_FRONTEND_IMAGE:?}}
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment: {HOSTNAME: 0.0.0.0}
+  worker-blue:
+    <<: *api
+    environment: {<<: *env, GIT_SHA: rehearsal-blue}
+    command: [arq, app.worker.settings.WorkerSettings]
+  worker-green:
+    <<: *api
+    environment: {<<: *env, GIT_SHA: rehearsal-green}
+    command: [arq, app.worker.settings.WorkerSettings]
+  evaluation-worker-blue:
+    <<: *api
+    environment: {<<: *env, GIT_SHA: rehearsal-blue}
+    command: [arq, app.worker.evaluation.WorkerSettings]
+    stop_grace_period: 3675s
+    healthcheck: &health
+      test: [CMD, arq, app.worker.evaluation.WorkerSettings, --check]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  evaluation-worker-green:
+    <<: *api
+    environment: {<<: *env, GIT_SHA: rehearsal-green}
+    command: [arq, app.worker.evaluation.WorkerSettings]
+    stop_grace_period: 3675s
+    healthcheck: *health
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11.7-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5}
+    volumes: ["${REHEARSAL_STATE_DIR:?}:/etc/caddy"]
+  restore-postgres:
+    image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
+    environment: {POSTGRES_PASSWORD: rehearsal-only, POSTGRES_DB: restored_test}
+    volumes: [restore-pgdata:/var/lib/postgresql/data]
+  restore-files:
+    image: ${EKC_BACKEND_IMAGE:-${REHEARSAL_BACKEND_IMAGE:?}}
+    entrypoint: [sleep, infinity]
+    volumes: [restored-uploads:/data/uploads]
+volumes:
+  pgdata:
+  uploads:
+  restore-pgdata:
+  restored-uploads:

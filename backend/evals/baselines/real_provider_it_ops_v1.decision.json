@@ -1,0 +1,8 @@
+{
+  "decision": "approved",
+  "reviewer": "owner",
+  "decided_at": "2026-09-25T08:48:20+00:00",
+  "candidate_hash": "5a8d300d1bf8eb33e437d40f943b1bfa9afab78f039048fc46390209ca10d200",
+  "source_run_id": "09864f72-c34d-431c-870f-8882df4f267f",
+  "notes": "owner 2026-09-25 在对话中答复“批准”。此前报告列出了四项修复（a877630 重排序/embedding 按上报用量计费；4ee3a31 拒答识别新增“未在知识库中找到”语序；8394bae 占位符显示为“（已脱敏）”；f93d48c answer correctness judge 升为 eval-judge-v2）、三个候选相对受保护基线的变化与逐条复核（output/real-eval/20260925T074123Z-f93d48c287c5-followups-candidates/review-notes.md，Claude 代做），并建议全部批准；owner 未另附言，按报告全部接受。接受：judge 由 v1 改为 v2（prompt_manifest 改变，与上一版基线不可直接比对）；拒答识别口径变化同时作用于运行时核验与评测。与受保护基线 ea26674d 对照：质量各项相同；成本 0.0962 → 0.0869 USD；报销拒答题不再重生成（56.5 s → 3.7 s）；银行拒答题初稿作答被核验驳回后重生成，仍约 54 s；p95 81.0 → 85.0 s（来自 agent 用例）。需复核的 2 条（rag-vpn-purpose、rag-vpn-reimbursement-refusal）同意 Judge。证据：output/real-eval/20260925T074123Z-f93d48c287c5-followups-candidates/evidence/rebaseline-120/。"
+}

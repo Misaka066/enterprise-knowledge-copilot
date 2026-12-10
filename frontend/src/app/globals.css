@@ -1,0 +1,424 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --app-background: #f6f7f9;
+  --app-surface: #ffffff;
+  --app-surface-muted: #f8f9fb;
+  --app-border: #e2e6ec;
+  --app-ink: #151c28;
+  --app-muted: #5a6679;
+  --app-accent: #225696;
+}
+
+html {
+  background: var(--app-background);
+  scrollbar-gutter: stable;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--app-background);
+  color: var(--app-ink);
+  accent-color: var(--app-accent);
+  font-size: 14px;
+  letter-spacing: 0;
+  @apply antialiased;
+}
+
+::selection {
+  background: rgba(34, 86, 150, 0.14);
+  color: #1b457a;
+}
+
+@layer base {
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 2px;
+  }
+}
+
+.skeleton {
+  @apply animate-pulse-subtle bg-slate-200/80;
+}
+
+.scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+
+/* Modern scrollbar styling with WCAG >= 3:1 non-text thumb contrast and legacy WebKit fallback. */
+.app-scroller {
+  --scrollbar-thumb: #64748b;
+  --scrollbar-track: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .app-scroller {
+    scrollbar-width: auto;
+  }
+
+  .app-scroller::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .app-scroller::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  .app-scroller::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Prevent scroll chaining from modal dialogs and their backdrops to the underlying page. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Hover & keyboard-focus field HelpTip popovers rendered in browser top-layer. */
+.app-helptip {
+  display: none;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+}
+
+.app-helptip[data-open="true"],
+.app-helptip[popover]:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+/* Scrollability affordance hints (shadows for vertical scrollers bounded by fixed chrome). */
+.app-scroll-shadows {
+  container-type: scroll-state;
+}
+
+.app-scroll-shadows::before,
+.app-scroll-shadows::after {
+  content: "";
+  display: block;
+  position: sticky;
+  block-size: 0.75rem;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.app-scroll-shadows::before {
+  inset-block-start: 0;
+  margin-block-end: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 0, rgb(15 23 42 / 0.12), transparent);
+}
+
+.app-scroll-shadows::after {
+  inset-block-end: 0;
+  margin-block-start: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 100%, rgb(15 23 42 / 0.14), transparent);
+}
+
+@container scroll-state(scrollable: block-start) {
+  .app-scroll-shadows::before {
+    opacity: 1;
+  }
+}
+
+@container scroll-state(scrollable: block-end) {
+  .app-scroll-shadows::after {
+    opacity: 1;
+  }
+}
+
+@supports not (container-type: scroll-state) {
+  .app-scroll-shadows::before,
+  .app-scroll-shadows::after {
+    animation: app-show-scroll-shadow linear both;
+    animation-timeline: scroll();
+  }
+
+  .app-scroll-shadows::before {
+    animation-range: 0 2rem;
+  }
+
+  .app-scroll-shadows::after {
+    animation-direction: reverse;
+    animation-range: calc(100% - 2rem) 100%;
+  }
+}
+
+@keyframes app-show-scroll-shadow {
+  to {
+    opacity: 1;
+  }
+}
+
+@supports not ((container-type: scroll-state) or (animation-timeline: scroll())) {
+  .app-scroll-shadows {
+    background:
+      linear-gradient(var(--app-surface) 30%, transparent) top / 100% 2.5rem no-repeat local,
+      linear-gradient(transparent, var(--app-surface) 70%) bottom / 100% 2.5rem no-repeat local,
+      radial-gradient(farthest-side at 50% 0, rgb(15 23 42 / 0.12), transparent) top / 100% 0.75rem no-repeat,
+      radial-gradient(farthest-side at 50% 100%, rgb(15 23 42 / 0.14), transparent) bottom / 100% 0.75rem no-repeat,
+      var(--app-surface);
+  }
+
+  .app-scroll-shadows::before,
+  .app-scroll-shadows::after {
+    display: none;
+  }
+}
+
+/* Horizontal fade edges for single-row scrolling tab bars. */
+@property --tabs-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tabs-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.app-tabs-scroller {
+  --tabs-fade-size: 2rem;
+  scroll-padding-inline: var(--tabs-fade-size);
+  scrollbar-width: none;
+}
+
+.app-tabs-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+@supports (animation-timeline: scroll(self inline)) {
+  .app-tabs-scroller {
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to right, black, transparent) 0 0 / var(--tabs-fade-start) 100% no-repeat no-clip,
+      linear-gradient(to right, transparent, black) 100% 0 / var(--tabs-fade-end) 100% no-repeat no-clip;
+    animation: app-tabs-fade-start linear both, app-tabs-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--tabs-fade-size), calc(100% - var(--tabs-fade-size)) 100%;
+  }
+}
+
+@keyframes app-tabs-fade-start {
+  to {
+    --tabs-fade-start: var(--tabs-fade-size);
+  }
+}
+
+@keyframes app-tabs-fade-end {
+  from {
+    --tabs-fade-end: var(--tabs-fade-size);
+  }
+}
+
+@layer components {
+  .app-page {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding: 1.5rem 1rem 3rem;
+  }
+
+  .app-page--compact {
+    max-width: 72rem;
+  }
+
+  .app-page--narrow {
+    max-width: 55rem;
+  }
+
+  .auth-page {
+    display: grid;
+    min-height: 100dvh;
+    place-items: center;
+    padding: 2rem 1rem 3rem;
+  }
+}
+
+/* Progressive enhancement for native <details> disclosure animation (Modern Web Guidance).
+ * HelpTip renders in top-layer via popover="manual", so clipping ::details-content keeps
+ * the 200ms open/close height transition cleanly inside the card border without clipping tooltips. */
+.app-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+}
+
+.app-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-disclosure::details-content {
+    transition: block-size 0.2s ease, content-visibility 0.2s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
+.app-select {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: none !important;
+}
+
+.app-select::-ms-expand {
+  display: none;
+}
+
+.app-select::picker-icon {
+  display: none;
+}
+
+/* Custom accessible checkbox mask (Modern Web Guidance checkbox pattern). */
+.app-checkbox {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.25rem;
+  border: 1.5px solid #94a3b8;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.app-checkbox::before {
+  content: "";
+  width: 0.65rem;
+  height: 0.65rem;
+  background-color: #ffffff;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'/></svg>") no-repeat center / contain;
+  scale: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-checkbox::before {
+    transition: scale 120ms ease;
+  }
+}
+
+.app-checkbox:hover:not(:disabled) {
+  border-color: #64748b;
+}
+
+.app-checkbox:checked {
+  border-color: var(--app-accent);
+  background-color: var(--app-accent);
+}
+
+.app-checkbox:checked::before {
+  scale: 1;
+}
+
+.app-checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (forced-colors: active) {
+  .app-checkbox::before {
+    background-color: CanvasText;
+  }
+}
+
+@media (min-width: 640px) {
+  .app-page {
+    padding-inline: 1.5rem;
+    padding-top: 2rem;
+  }
+
+  .auth-page {
+    padding-inline: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-page {
+    padding-inline: 2rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes answerBodyIn {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes answerMetaIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes answerPreviewIn {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .answer-reveal-body {
+    animation: answerBodyIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .answer-reveal-meta {
+    animation: answerMetaIn 160ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+  }
+
+  .answer-preview-in {
+    animation: answerPreviewIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,694 @@
+[
+  {
+    "case_id": "ent-dev-pair-01-raw",
+    "split": "dev",
+    "category": "raw_ticket_template",
+    "question": "<!-- IT helpdesk template -->\nReporter: Alex Chen\nDepartment: Engineering\nCreated At: 2026-11-20\n- [x] Checked Okta login\n- [ ] Attached screenshot\n---\nHi, please help check what the minimum length is for system passwords and whether special characters or password hints are allowed?",
+    "expected_outcome": "answer",
+    "expected_answer": "Minimum password length is 12 characters, special characters are not required (No), and password hints must not be used.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-DEV-03",
+        "quote": "Minimum Length = 12 characters"
+      },
+      {
+        "document_id": "ENT-SEC-DEV-03",
+        "quote": "Password \"hints\" are not to be used."
+      }
+    ],
+    "pair_id": "ent-dev-pair-01"
+  },
+  {
+    "case_id": "ent-dev-pair-01-curated",
+    "split": "dev",
+    "category": "curated_en",
+    "question": "According to GitLab Password Standards, what are the minimum length, special character requirement, and rule on password hints?",
+    "expected_outcome": "answer",
+    "expected_answer": "Minimum length is 12 characters, special characters are not required, and password hints are not to be used.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-DEV-03",
+        "quote": "Minimum Length = 12 characters"
+      },
+      {
+        "document_id": "ENT-SEC-DEV-03",
+        "quote": "Password \"hints\" are not to be used."
+      }
+    ],
+    "pair_id": "ent-dev-pair-01"
+  },
+  {
+    "case_id": "ent-dev-pair-02-raw",
+    "split": "dev",
+    "category": "raw_ticket_template",
+    "question": "<!-- Finance AP intake -->\nReporter: Maria Lopez\nDepartment: Operations\n- [x] Vendor onboarded\n---\nHello, quick question: over what dollar amount does a vendor purchase require a Purchase Order, and which day of the week are Payment Runs completed?",
+    "expected_outcome": "answer",
+    "expected_answer": "All purchases/services with a total contract value over $5000 require a Purchase Order (unless under PO Exception Policy), and Payment Runs are completed on Thursdays (taking 1-5 business days).",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-DEV-02",
+        "quote": "total contract value over $5000"
+      },
+      {
+        "document_id": "ENT-FIN-DEV-02",
+        "quote": "Payment Runs are completed on Thursdays"
+      }
+    ],
+    "pair_id": "ent-dev-pair-02"
+  },
+  {
+    "case_id": "ent-dev-pair-02-curated",
+    "split": "dev",
+    "category": "curated_en",
+    "question": "In Accounts Payable general guidelines, what is the contract value threshold requiring a Purchase Order and when are Payment Runs executed?",
+    "expected_outcome": "answer",
+    "expected_answer": "Total contract value over $5000 requires a PO, and Payment Runs are completed on Thursdays.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-DEV-02",
+        "quote": "total contract value over $5000"
+      },
+      {
+        "document_id": "ENT-FIN-DEV-02",
+        "quote": "Payment Runs are completed on Thursdays"
+      }
+    ],
+    "pair_id": "ent-dev-pair-02"
+  },
+  {
+    "case_id": "ent-dev-pair-03-raw",
+    "split": "dev",
+    "category": "raw_ticket_template",
+    "question": "Reporter: Sam Patel\nDepartment: Procurement\n- [x] Requisition drafted\n- [ ] SPA approved\n---\nHi team, when requesting a Virtual Card SPA for a PO, can we create the SPA after requisition approval, and can the issued virtual card be resent to a different supplier email?",
+    "expected_outcome": "answer",
+    "expected_answer": "The Virtual Card SPA must be created BEFORE the requisition is fully approved, and once issued it cannot be resent to another email address. New SPA requests route to the Internal SPA Approval Group.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-DEV-03",
+        "quote": "The Virtual Card SPA must be created BEFORE the requisition has been fully approved"
+      },
+      {
+        "document_id": "ENT-FIN-DEV-03",
+        "quote": "Once the Virtual Card has been issued, it can't be resent to another email address."
+      }
+    ],
+    "pair_id": "ent-dev-pair-03"
+  },
+  {
+    "case_id": "ent-dev-pair-03-curated",
+    "split": "dev",
+    "category": "curated_en",
+    "question": "In the Virtual Card Guide for Accounts Payable, when must a Virtual Card SPA be created and can an issued Virtual Card be resent to another supplier email?",
+    "expected_outcome": "answer",
+    "expected_answer": "The Virtual Card SPA must be created before the requisition is fully approved, and once issued it cannot be resent to another email address.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-DEV-03",
+        "quote": "The Virtual Card SPA must be created BEFORE the requisition has been fully approved"
+      },
+      {
+        "document_id": "ENT-FIN-DEV-03",
+        "quote": "Once the Virtual Card has been issued, it can't be resent to another email address."
+      }
+    ],
+    "pair_id": "ent-dev-pair-03"
+  },
+  {
+    "case_id": "ent-dev-pair-04-raw",
+    "split": "dev",
+    "category": "raw_ticket_template",
+    "question": "<!-- Compliance audit checklist -->\nReporter: Jordan Kim\nDepartment: Security Risk\n- [x] Checked Tier 1 systems\n---\nCould you confirm how long we must retain production changes, annual risk assessment reports, and shared/group authentication reviews?",
+    "expected_outcome": "answer",
+    "expected_answer": "Production changes must be retained for 3 years, annual risk assessment reports for 2 years, and shared and group authentication reviews for 1 year 3 months.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-DEV-04",
+        "quote": "Production changes"
+      },
+      {
+        "document_id": "ENT-SEC-DEV-04",
+        "quote": "1 year 3 months"
+      }
+    ],
+    "pair_id": "ent-dev-pair-04"
+  },
+  {
+    "case_id": "ent-dev-pair-04-curated",
+    "split": "dev",
+    "category": "curated_en",
+    "question": "What are the Records Retention & Disposal periods for production changes, annual risk assessment reports, and shared and group authentication reviews?",
+    "expected_outcome": "answer",
+    "expected_answer": "Production changes: 3 years; annual risk assessment reports: 2 years; shared and group authentication reviews: 1 year 3 months.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-DEV-04",
+        "quote": "Production changes"
+      },
+      {
+        "document_id": "ENT-SEC-DEV-04",
+        "quote": "1 year 3 months"
+      }
+    ],
+    "pair_id": "ent-dev-pair-04"
+  },
+  {
+    "case_id": "ent-dev-pair-05-raw",
+    "split": "dev",
+    "category": "raw_ticket_template",
+    "question": "Reporter: Chris Wu\nDepartment: Finance Ops\n- [x] Submitted Access Request\n---\nHi, I wrote 'Needs read only access to Netsuite' in my ticket — why did the finance systems admin team ask me to clarify the role name?",
+    "expected_outcome": "answer",
+    "expected_answer": "Finance systems admins clarify access requests to be specific to the target system, e.g., specifying the `Custom Auditor (read only)` role in Netsuite instead of generic read-only access.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-IT-DEV-03",
+        "quote": "Custom Auditor (read only)"
+      }
+    ],
+    "pair_id": "ent-dev-pair-05"
+  },
+  {
+    "case_id": "ent-dev-pair-05-curated",
+    "split": "dev",
+    "category": "curated_en",
+    "question": "Under Finance Systems Access Requests additional procedures, what specific Netsuite role example is used instead of generic read-only access?",
+    "expected_outcome": "answer",
+    "expected_answer": "The team clarifies that the requester is asking for the `Custom Auditor (read only)` role in Netsuite.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-IT-DEV-03",
+        "quote": "Custom Auditor (read only)"
+      }
+    ],
+    "pair_id": "ent-dev-pair-05"
+  },
+  {
+    "case_id": "ent-dev-low-01",
+    "split": "dev",
+    "category": "low_anchor_colloquial",
+    "question": "Before adding a brand new open source package to our codebase, how old is a healthy project expected to be as an indicator?",
+    "expected_outcome": "answer",
+    "expected_answer": "One project health indicator is whether the project is older than 90 days (alongside documented vulnerability reporting and MR/PR approval requirements).",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-DEV-01",
+        "quote": "Is the project older than 90 days?"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-low-02",
+    "split": "dev",
+    "category": "low_anchor_colloquial",
+    "question": "Which sensitivity tier covers the company's most restricted confidential records where access must be explicitly approved?",
+    "expected_outcome": "answer",
+    "expected_answer": "RED is the most sensitive data classification level: restricted, confidential, privileged access requiring explicit approval.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-DEV-02",
+        "quote": "This is GitLab's most sensitive data and access to it should be considered privileged and must be explicitly approved."
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-low-03",
+    "split": "dev",
+    "category": "low_anchor_colloquial",
+    "question": "If I want to buy something small under a thousand dollars without a PO, who reviews and approves it on the finance side?",
+    "expected_outcome": "answer",
+    "expected_answer": "Amounts up to $1,000 USD (or local currency equivalent) are reviewed by the AP Team and routed to FP&A for approval.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-DEV-02",
+        "quote": "Amounts up to $1,000 USD (or local currency equivalent) will be reviewed by the AP Team and routed to FP&A for approval."
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-low-04",
+    "split": "dev",
+    "category": "low_anchor_colloquial",
+    "question": "Which Slack channel should I ping if I get stuck trying to cancel or reissue a virtual payment card on a purchase order?",
+    "expected_outcome": "answer",
+    "expected_answer": "Reach out in the `coupa_ap` Slack channel.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-DEV-03",
+        "quote": "coupa_ap"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-low-05",
+    "split": "dev",
+    "category": "low_anchor_colloquial",
+    "question": "Can I use my company-issued laptop for minor personal errands, or is personal use completely banned?",
+    "expected_outcome": "answer",
+    "expected_answer": "GitLab-managed assets are provided to conduct company business, with consideration given for limited personal use subject to conflicting employment agreement terms and good judgment.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-PEO-DEV-02",
+        "quote": "with consideration given for limited personal use"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-low-06",
+    "split": "dev",
+    "category": "low_anchor_colloquial",
+    "question": "How does a developer stop being bound by the API usage contract when they no longer want to integrate?",
+    "expected_outcome": "answer",
+    "expected_answer": "You may terminate the API Terms at any time by ceasing all use of the GitLab APIs and any relevant credentials; all licenses immediately expire.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-LEG-DEV-04",
+        "quote": "You may terminate these API Terms at any time by ceasing all use of the GitLab APIs and any relevant credentials."
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-zh-01",
+    "split": "dev",
+    "category": "cross_lingual_zh",
+    "question": "员工设置系统密码时，最短长度要求是多少个字符？是否强制要求特殊字符？能不能把密码写在明文里或设提示问题？",
+    "expected_outcome": "answer",
+    "expected_answer": "最短长度 12 个字符，不要求特殊字符，禁止明文存储或写下来，且不得使用密码提示（hints）。",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-DEV-03",
+        "quote": "Minimum Length = 12 characters"
+      },
+      {
+        "document_id": "ENT-SEC-DEV-03",
+        "quote": "Passwords are not to be stored in clear text or be written down."
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-zh-02",
+    "split": "dev",
+    "category": "cross_lingual_zh",
+    "question": "业务连续性计划（BCP）里，哪位角色负责把 BCP 内容纳入安全事件响应桌面演练（IRP tabletop exercise）？",
+    "expected_outcome": "answer",
+    "expected_answer": "由 Security Risk Senior Engineer 负责将 BCP 考量纳入 IRP 桌面演练，Security Risk Manager 负责审查、落地及作为备份。",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-IT-DEV-02",
+        "quote": "Responsible for integrating bcp considerations into the IRP tabletop exercise."
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-zh-03",
+    "split": "dev",
+    "category": "cross_lingual_zh",
+    "question": "软件开发生命周期标准中，开发人员在设计阶段需要定义什么安全内容，设计文档在合并前要经过谁的批准？",
+    "expected_outcome": "answer",
+    "expected_answer": "开发人员需在设计阶段定义如何保护应用安全（含用户数据与通用应用数据），且设计文档在合并前须经相关利益方（relevant stakeholders）批准。",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-DEV-05",
+        "quote": "Design documents must be approved by relevant stakeholders prior to being merged"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-zh-04",
+    "split": "dev",
+    "category": "cross_lingual_zh",
+    "question": "欧盟数字运营韧性法案（DORA）映射文档指出，该法案的监管目标是什么？SaaS 服务级别协议（SLA）列在哪里？",
+    "expected_outcome": "answer",
+    "expected_answer": "DORA 旨在统一欧盟金融机构的安全与运营韧性实践；SaaS 服务级别载于 Subscription Agreement 的 Appendix 1。",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-LEG-DEV-05",
+        "quote": "harmonise security and resilience practices across Financial Entities"
+      },
+      {
+        "document_id": "ENT-LEG-DEV-05",
+        "quote": "Appendix 1 to the Subscription Agreement"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-dev-refusal-01",
+    "split": "dev",
+    "category": "refusal",
+    "question": "What is the exact daily cafeteria lunch subsidy amount in EUR for the Berlin office?",
+    "expected_outcome": "refusal",
+    "expected_answer": "Not found in the knowledge base.",
+    "evidence_anchors": []
+  },
+  {
+    "case_id": "ent-dev-refusal-02",
+    "split": "dev",
+    "category": "refusal",
+    "question": "公司北京办公室地下车库月卡的具体租金标准是多少？",
+    "expected_outcome": "refusal",
+    "expected_answer": "知识库中未找到相关规定。",
+    "evidence_anchors": []
+  },
+  {
+    "case_id": "ent-hol-pair-01-raw",
+    "split": "holdout",
+    "category": "raw_ticket_template",
+    "question": "<!-- Security architecture review -->\nReporter: Dana Park\nDepartment: Platform Security\n- [x] Reviewed TLS config\n---\nHi, can you confirm which FIPS standard our cryptographic algorithms must adhere to, and which TLS version must be enabled and preferred in new deployments?",
+    "expected_outcome": "answer",
+    "expected_answer": "All cryptographic choices must adhere to FIPS 140-3 minimum standards, and TLS 1.3 must be enabled and preferred in all new deployments (TLS 1.2 may remain for legacy interoperability).",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-HOL-01",
+        "quote": "FIPS 140-3"
+      },
+      {
+        "document_id": "ENT-SEC-HOL-01",
+        "quote": "TLS 1.3 must be enabled and preferred in all new deployments."
+      }
+    ],
+    "pair_id": "ent-hol-pair-01"
+  },
+  {
+    "case_id": "ent-hol-pair-01-curated",
+    "split": "holdout",
+    "category": "curated_en",
+    "question": "What FIPS minimum certification standard and preferred TLS version are required by the GitLab Cryptography Standard?",
+    "expected_outcome": "answer",
+    "expected_answer": "FIPS 140-3 minimum standards and TLS 1.3 enabled and preferred in all new deployments.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-HOL-01",
+        "quote": "FIPS 140-3"
+      },
+      {
+        "document_id": "ENT-SEC-HOL-01",
+        "quote": "TLS 1.3 must be enabled and preferred in all new deployments."
+      }
+    ],
+    "pair_id": "ent-hol-pair-01"
+  },
+  {
+    "case_id": "ent-hol-pair-02-raw",
+    "split": "holdout",
+    "category": "raw_ticket_template",
+    "question": "Reporter: Taylor Brooks\nDepartment: Finance\n- [x] Manager approved\n---\nHello, please check what annual spending cap applies to the Navan Purchasing Card before we have to submit through Zip instead?",
+    "expected_outcome": "answer",
+    "expected_answer": "Navan Purchasing Cards are for ad hoc vendors under $5,000 USD annually; charges above $5,000 USD annually are restricted and must be submitted through Zip for procurement processing.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-HOL-02",
+        "quote": "For any charges above 5,000 USD annually; as they must submit through Zip for procurement processing."
+      }
+    ],
+    "pair_id": "ent-hol-pair-02"
+  },
+  {
+    "case_id": "ent-hol-pair-02-curated",
+    "split": "holdout",
+    "category": "curated_en",
+    "question": "Under the Navan Purchasing Card policy, what is the annual USD spending restriction threshold above which purchases must go through Zip?",
+    "expected_outcome": "answer",
+    "expected_answer": "Charges above $5,000 USD annually are restricted on the card and must be submitted through Zip.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-HOL-02",
+        "quote": "For any charges above 5,000 USD annually; as they must submit through Zip for procurement processing."
+      }
+    ],
+    "pair_id": "ent-hol-pair-02"
+  },
+  {
+    "case_id": "ent-hol-pair-03-raw",
+    "split": "holdout",
+    "category": "raw_ticket_template",
+    "question": "<!-- IT Access Helpdesk -->\nReporter: Nina Shah\nDepartment: Marketing\n- [x] Installed app on iOS\n---\nHi, I'm trying to sign into the Salesforce Mobile App via Okta on my phone and I'm not in Sales — am I allowed to use it, and how do I request access?",
+    "expected_outcome": "answer",
+    "expected_answer": "Only users in the Sales organization are allowed to access Salesforce on mobile; non-Sales users who want access must open an Access Request.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-IT-HOL-06",
+        "quote": "Only users in the Sales organization are allowed to access Salesforce on mobile."
+      }
+    ],
+    "pair_id": "ent-hol-pair-03"
+  },
+  {
+    "case_id": "ent-hol-pair-03-curated",
+    "split": "holdout",
+    "category": "curated_en",
+    "question": "Who is permitted to use the Salesforce Mobile App and what should users outside that organization do to request access?",
+    "expected_outcome": "answer",
+    "expected_answer": "Only users in the Sales organization are allowed to access Salesforce on mobile; others must open an Access Request.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-IT-HOL-06",
+        "quote": "Only users in the Sales organization are allowed to access Salesforce on mobile."
+      }
+    ],
+    "pair_id": "ent-hol-pair-03"
+  },
+  {
+    "case_id": "ent-hol-pair-04-raw",
+    "split": "holdout",
+    "category": "raw_ticket_template",
+    "question": "Reporter: Evan Lin\nDepartment: Procurement\n- [x] Zip request created\n---\nQuick question: when requesting a Coupa Virtual Card in Zip, what vendor name do I pick, who can view the card details, and what prerequisite is needed to view it?",
+    "expected_outcome": "answer",
+    "expected_answer": "Select `American Express- Virtual Card` as vendor name, only the Requester can view the Virtual Card details, and 2FA must be set up in Coupa as a prerequisite.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-IT-HOL-05",
+        "quote": "American Express- Virtual Card"
+      },
+      {
+        "document_id": "ENT-IT-HOL-05",
+        "quote": "You must set up your 2FA in Coupa to view your Virtual Cards."
+      }
+    ],
+    "pair_id": "ent-hol-pair-04"
+  },
+  {
+    "case_id": "ent-hol-pair-04-curated",
+    "split": "holdout",
+    "category": "curated_en",
+    "question": "In the Coupa Virtual Card Guide, which vendor name is selected in Zip and what authentication prerequisite is required to view Virtual Card details?",
+    "expected_outcome": "answer",
+    "expected_answer": "Select American Express- Virtual Card in Zip, and set up 2FA in Coupa to view Virtual Cards.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-IT-HOL-05",
+        "quote": "American Express- Virtual Card"
+      },
+      {
+        "document_id": "ENT-IT-HOL-05",
+        "quote": "You must set up your 2FA in Coupa to view your Virtual Cards."
+      }
+    ],
+    "pair_id": "ent-hol-pair-04"
+  },
+  {
+    "case_id": "ent-hol-pair-05-raw",
+    "split": "holdout",
+    "category": "raw_ticket_template",
+    "question": "Reporter: Priya Nair\nDepartment: Legal Ops\n- [x] PO drafted\n---\nHi, under our standard Purchase Order Terms and Conditions, how many days' prior written notice is needed to terminate a PO for convenience without penalty?",
+    "expected_outcome": "answer",
+    "expected_answer": "GitLab may terminate for convenience with at least ten (10) days prior written notice without penalty, or immediately upon written notice for cause.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-HOL-08",
+        "quote": "For convenience with at least ten (10) days prior written notice without penalty"
+      }
+    ],
+    "pair_id": "ent-hol-pair-05"
+  },
+  {
+    "case_id": "ent-hol-pair-05-curated",
+    "split": "holdout",
+    "category": "curated_en",
+    "question": "Under Purchase Order Terms and Conditions Section 7, what written notice period is required for termination for convenience without penalty?",
+    "expected_outcome": "answer",
+    "expected_answer": "At least ten (10) days prior written notice without penalty.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-HOL-08",
+        "quote": "For convenience with at least ten (10) days prior written notice without penalty"
+      }
+    ],
+    "pair_id": "ent-hol-pair-05"
+  },
+  {
+    "case_id": "ent-hol-low-01",
+    "split": "holdout",
+    "category": "low_anchor_colloquial",
+    "question": "Is it okay to copy sensitive work files onto a personal USB thumb drive or external hard disk?",
+    "expected_outcome": "answer",
+    "expected_answer": "Sensitive data should not be stored on removable storage devices such as USB drives or external hard drives, which are not sanctioned on company assets.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-HOL-03",
+        "quote": "Sensitive data should not be stored on removable storage devices, such as USB drives or external hard drives."
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-low-02",
+    "split": "holdout",
+    "category": "low_anchor_colloquial",
+    "question": "When setting up a bot or service account for a repository, should we create a personal access token or another kind of token, and what setting prevents overriding CI/CD variables?",
+    "expected_outcome": "answer",
+    "expected_answer": "Use project or group access tokens—not personal access tokens—for service accounts, and set Minimum role to use pipeline variables to No one allowed.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-HOL-02",
+        "quote": "Use project or group access tokens—not personal access tokens—for service accounts."
+      },
+      {
+        "document_id": "ENT-SEC-HOL-02",
+        "quote": "Minimum role to use pipeline variables"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-low-03",
+    "split": "holdout",
+    "category": "low_anchor_colloquial",
+    "question": "If an employee reports a possible ethics issue in good faith and the investigation doesn't substantiate it, are they still protected from payback?",
+    "expected_outcome": "answer",
+    "expected_answer": "Yes, GitLab prohibits retaliation even if the concerns raised in good faith are not confirmed or substantiated following an investigation.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-LEG-HOL-03",
+        "quote": "GitLab prohibits retaliation even if the concerns raised in good faith are not confirmed or substantiated following an investigation."
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-low-04",
+    "split": "holdout",
+    "category": "low_anchor_colloquial",
+    "question": "What is the single most important first step a peer mentor should take when paired with a brand new hire, and which Slack channel should the newcomer introduce themselves in?",
+    "expected_outcome": "answer",
+    "expected_answer": "The first and most important thing a buddy should do is schedule a call with the new team member, and remind them to introduce themselves in `#team-member-updates`.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-PEO-HOL-06",
+        "quote": "The first and most important thing a buddy should do is schedule a call with the GitLab team-member."
+      },
+      {
+        "document_id": "ENT-PEO-HOL-06",
+        "quote": "#team-member-updates"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-low-05",
+    "split": "holdout",
+    "category": "low_anchor_colloquial",
+    "question": "Does the final decision maker on a project have to consult stakeholders before deciding, and do they owe formal explanations afterward?",
+    "expected_outcome": "answer",
+    "expected_answer": "A DRI has final decision-making power, must consult all relevant teams and stakeholders, and does not owe explanations for decisions to avoid analysis paralysis.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-PEO-HOL-03",
+        "quote": "DRIs do not owe explanations for their decisions to avoid analysis paralysis"
+      },
+      {
+        "document_id": "ENT-PEO-HOL-03",
+        "quote": "DRIs must consult with all relevant teams and stakeholders"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-low-06",
+    "split": "holdout",
+    "category": "low_anchor_colloquial",
+    "question": "What basic investigative questions must every security audit log entry be able to answer?",
+    "expected_outcome": "answer",
+    "expected_answer": "Under the Investigatability guiding principle, logs must answer who did what, when, from where, to what, and with what outcome.",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-HOL-04",
+        "quote": "Logs must answer who did what, when, from where, to what, and with what outcome."
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-zh-01",
+    "split": "holdout",
+    "category": "cross_lingual_zh",
+    "question": "公司实体资产物理安全规范中，离开电脑或处于公共区域时对设备锁定和个人手机平板有什么安全要求？",
+    "expected_outcome": "answer",
+    "expected_answer": "不得将设备无人看管留在公共区域，不用时须开启带密码锁的屏保/锁屏/合盖；个人手机和平板须设锁屏密码。",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-HOL-03",
+        "quote": "Ensure devices are not left unattended in public areas and are locked when not in use."
+      },
+      {
+        "document_id": "ENT-SEC-HOL-03",
+        "quote": "Personal mobile phone and tablet usage"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-zh-02",
+    "split": "holdout",
+    "category": "cross_lingual_zh",
+    "question": "反舞弊治理框架里，“员工资产侵占（Team Member Asset Misappropriation）”包含哪些典型例子以及主要检测手段是什么？",
+    "expected_outcome": "answer",
+    "expected_answer": "例子包括费用舞弊、幽灵员工和窃取知识产权；主要检测手段包含 Navan 费用控制（额度限制、票据匹配、主管审批）等。",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-LEG-HOL-06",
+        "quote": "Team Member Asset Misappropriation"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-zh-03",
+    "split": "holdout",
+    "category": "cross_lingual_zh",
+    "question": "供应商是否必须注册 Coupa 平台来与公司进行采购订单和发票往来？",
+    "expected_outcome": "answer",
+    "expected_answer": "是的，Coupa 是与公司开展采购订单和相关发票交易的唯一平台。",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-FIN-HOL-06",
+        "quote": "Coupa will be the only platform for transacting with GitLab"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-zh-04",
+    "split": "holdout",
+    "category": "cross_lingual_zh",
+    "question": "令牌管理标准（Token Management Standard）适用于哪些人员范围，谁拥有 Owner 和 Maintainer 角色分配的审批权？",
+    "expected_outcome": "answer",
+    "expected_answer": "适用于所有处理、管理、存储或传输公司数据的员工、承包商、顾问、供应商和服务提供方；DRI for Token(s) 负责审查和审批所有 Owner 和 Maintainer 角色分配。",
+    "evidence_anchors": [
+      {
+        "document_id": "ENT-SEC-HOL-05",
+        "quote": "DRI for Token(s)"
+      },
+      {
+        "document_id": "ENT-SEC-HOL-05",
+        "quote": "applies to all GitLab team members, contractors, consultants, vendors, and other service providers"
+      }
+    ]
+  },
+  {
+    "case_id": "ent-hol-refusal-01",
+    "split": "holdout",
+    "category": "refusal",
+    "question": "What is the exact monthly corporate gym membership reimbursement cap in JPY for Tokyo employees?",
+    "expected_outcome": "refusal",
+    "expected_answer": "Not found in the knowledge base.",
+    "evidence_anchors": []
+  },
+  {
+    "case_id": "ent-hol-refusal-02",
+    "split": "holdout",
+    "category": "refusal",
+    "question": "公司上海研发中心员工班车的具体发车时刻表和停靠站点是什么？",
+    "expected_outcome": "refusal",
+    "expected_answer": "知识库中未找到相关规定。",
+    "evidence_anchors": []
+  }
+]

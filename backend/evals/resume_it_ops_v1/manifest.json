@@ -1,0 +1,408 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "resume_it_ops_v1",
+  "dataset_version": "1.0.0",
+  "synthetic": true,
+  "snapshot_date": "2026-02-01",
+  "provenance": {
+    "authorship": "AI 编制的全虚构中文企业 IT 公开演示评测资料。",
+    "review_status": "规则校验通过；未声称人工标注或完成人工审核。",
+    "real_data_used": false,
+    "external_model_calls_used_for_generation": false,
+    "manual_spotcheck_pending": [
+      "逐题确认标准答案完整、无额外事实且引文足以支持。",
+      "对拒答题检查所属 split 的完整语料，确认没有可直接回答的事实。",
+      "核对历史与相似条款的有效性、阈值和时间单位。",
+      "独立确认各主题不存在跨 split 的关键事实复用。",
+      "把合同中的权限、审批和幂等目标映射到实际实现，执行前不要把静态校验当作安全验证。"
+    ]
+  },
+  "split_policy": {
+    "unit": "topic_and_document",
+    "dev": {
+      "documents": 20,
+      "topics": 10,
+      "rag_cases": 80,
+      "purpose": "开发、检索调参与提示词开发"
+    },
+    "holdout": {
+      "documents": 10,
+      "topics": 5,
+      "rag_cases": 40,
+      "purpose": "冻结的保留测试；不可用于检索调参或提示词开发"
+    },
+    "key_fact_sources_disjoint": true,
+    "retrieval_scope": "每次按 split 建立独立文档索引；跨文档题的全部来源必须属于同一 split。",
+    "contract_scope": "20 个合成合同单独报告，不进入 120 道 RAG 准确率或 Recall 分母。"
+  },
+  "counts": {
+    "documents": 30,
+    "rag_cases": 120,
+    "contract_cases": 20,
+    "rag_by_split": {
+      "dev": 80,
+      "holdout": 40
+    },
+    "rag_by_category": {
+      "exact_term_numeric": 30,
+      "paraphrase_reference": 25,
+      "multi_document": 25,
+      "unanswerable": 20,
+      "conflict_distractor": 20
+    },
+    "rag_by_split_category": {
+      "dev": {
+        "exact_term_numeric": 20,
+        "paraphrase_reference": 17,
+        "multi_document": 17,
+        "unanswerable": 13,
+        "conflict_distractor": 13
+      },
+      "holdout": {
+        "exact_term_numeric": 10,
+        "paraphrase_reference": 8,
+        "multi_document": 8,
+        "unanswerable": 7,
+        "conflict_distractor": 7
+      }
+    }
+  },
+  "corpus_sha256": "0323258719a5bf70abe80dd314a5cadb2624d8858df3dd74f5b249e1d9d0619f",
+  "corpus_hash_algorithm": "SHA-256 of UTF-8 concatenation of document_id + TAB + document sha256 + LF, sorted by document_id.",
+  "rag_cases_sha256": "26ba63399788d2ace2876dbef1c4bf6bce3b2869926f72216d112d1f2f956088",
+  "contract_cases_sha256": "859a0d2db3833565d5e76b8b4d8539cf5950195ef8c2d9c96a5071057ecc2172",
+  "dataset_sha256": "80142312574160268ba71552c8ec742c4b5a39833d366c3a01fd9f16f925b6da",
+  "dataset_hash_algorithm": "SHA-256 of canonical JSON with ensure_ascii=False, sort_keys=True, separators=(',',':'); keys: dataset_id, dataset_version, documents (sorted by document_id, each with document_id/path/split/sha256), rag_cases_sha256, contract_cases_sha256.",
+  "documents": [
+    {
+      "document_id": "DEV-LOST-POLICY",
+      "path": "documents/DEV-LOST-POLICY.md",
+      "title": "澄星演示科技：便携终端失联处置规范",
+      "split": "dev",
+      "topic": "dev_lost_endpoint",
+      "version": "3.2",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "5fcb18f8c89b1421c07ee4aac473c2e10ecb608ead3c09078e4b98d5a6833ee3"
+    },
+    {
+      "document_id": "DEV-LOST-LOAN",
+      "path": "documents/DEV-LOST-LOAN.md",
+      "title": "澄星演示科技：失联设备借机与历史条款",
+      "split": "dev",
+      "topic": "dev_lost_endpoint",
+      "version": "2.1",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "e36b27ce6e98e4ea84af6b4b3e8cdfea0c30bf54bca0bcc62263ca154394c194"
+    },
+    {
+      "document_id": "DEV-VPN-ACCESS",
+      "path": "documents/DEV-VPN-ACCESS.md",
+      "title": "澄星演示科技：雾桥远程接入规则",
+      "split": "dev",
+      "topic": "dev_remote_network",
+      "version": "4.0",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "880a0015fc4fd615bcee3ce2fd1750309d0a638c72ec0a6830ad7b2aa23418b0"
+    },
+    {
+      "document_id": "DEV-VPN-EXCEPTION",
+      "path": "documents/DEV-VPN-EXCEPTION.md",
+      "title": "澄星演示科技：雾桥外协授权与旧策略对照",
+      "split": "dev",
+      "topic": "dev_remote_network",
+      "version": "2.4",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "de5a0c2d8f34c2a193b51113a6a0422b368bf4214e6df7d3f2105992da83535c"
+    },
+    {
+      "document_id": "DEV-JOINER-ACCOUNT",
+      "path": "documents/DEV-JOINER-ACCOUNT.md",
+      "title": "澄星演示科技：新员工账号开通手册",
+      "split": "dev",
+      "topic": "dev_joiner",
+      "version": "3.0",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "17e4ec60d438b1383bd20432a5a840ac87f4e57387cb147dfd019e7759a38d08"
+    },
+    {
+      "document_id": "DEV-JOINER-LICENSE",
+      "path": "documents/DEV-JOINER-LICENSE.md",
+      "title": "澄星演示科技：新人基础授权与岗位增配",
+      "split": "dev",
+      "topic": "dev_joiner",
+      "version": "2.2",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "8e1dcc500a1ddea0e2a6a91c9c5feae83f4c037938ba90c528848878ad2d4b62"
+    },
+    {
+      "document_id": "DEV-MAILBOX-POLICY",
+      "path": "documents/DEV-MAILBOX-POLICY.md",
+      "title": "澄星演示科技：共享邮箱生命周期",
+      "split": "dev",
+      "topic": "dev_shared_mailbox",
+      "version": "2.7",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "a4c33da5d7966f9bb1a08197eba84cca9d6a62b2aa4ac8826b51f24186eaa35f"
+    },
+    {
+      "document_id": "DEV-MAILBOX-DELEGATION",
+      "path": "documents/DEV-MAILBOX-DELEGATION.md",
+      "title": "澄星演示科技：共享邮箱委派与别名区别",
+      "split": "dev",
+      "topic": "dev_shared_mailbox",
+      "version": "3.1",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "a1d0b9f0782365be61ee0e959eec9f37677f64d4a23fee8aaf18a85744f3306a"
+    },
+    {
+      "document_id": "DEV-ROOM-AV",
+      "path": "documents/DEV-ROOM-AV.md",
+      "title": "澄星演示科技：会议室音视频使用卡",
+      "split": "dev",
+      "topic": "dev_meeting_av",
+      "version": "1.8",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "553c98872fab795767e72fdf19ae25d52c8654711a968f82c8fd5efadbc72633"
+    },
+    {
+      "document_id": "DEV-ROOM-SUPPORT",
+      "path": "documents/DEV-ROOM-SUPPORT.md",
+      "title": "澄星演示科技：会议保障预约与旧设备提示",
+      "split": "dev",
+      "topic": "dev_meeting_av",
+      "version": "2.0",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "3014f9ef65bb67dfd478a84b0d79f527d1f932a61b8ebb4645258a4af782d37f"
+    },
+    {
+      "document_id": "DEV-SOFTWARE-CATALOG",
+      "path": "documents/DEV-SOFTWARE-CATALOG.md",
+      "title": "澄星演示科技：软件包目录与安装权限",
+      "split": "dev",
+      "topic": "dev_software_distribution",
+      "version": "5.1",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "93b7fee3409bb32b019af6a01ade041572883332e9e7c50b0716e311b0c328a7"
+    },
+    {
+      "document_id": "DEV-SOFTWARE-SEATS",
+      "path": "documents/DEV-SOFTWARE-SEATS.md",
+      "title": "澄星演示科技：软件席位回收与试用组",
+      "split": "dev",
+      "topic": "dev_software_distribution",
+      "version": "3.3",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "1519b3ce8d8770ed57fc063165c96a28ec571d8efd33f73b557de8ee97ee5bc5"
+    },
+    {
+      "document_id": "DEV-BACKUP-POLICY",
+      "path": "documents/DEV-BACKUP-POLICY.md",
+      "title": "澄星演示科技：部门文件备份策略",
+      "split": "dev",
+      "topic": "dev_file_restore",
+      "version": "4.6",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "36d2e261e0db02a126bc7278fc151561017414db3cf0038ec124456189190f61"
+    },
+    {
+      "document_id": "DEV-BACKUP-REQUEST",
+      "path": "documents/DEV-BACKUP-REQUEST.md",
+      "title": "澄星演示科技：文件恢复申请与验收",
+      "split": "dev",
+      "topic": "dev_file_restore",
+      "version": "2.6",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "faea3bea409e0815c6d55a09d3119b5e1eed75dd612e41e83b39c6c654b9b04b"
+    },
+    {
+      "document_id": "DEV-INCIDENT-SEVERITY",
+      "path": "documents/DEV-INCIDENT-SEVERITY.md",
+      "title": "澄星演示科技：事件分级矩阵",
+      "split": "dev",
+      "topic": "dev_incident_management",
+      "version": "3.4",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "cb67a3153473b7dd238716897511e6d0dbb5ecfc03654241ea93479a2308d908"
+    },
+    {
+      "document_id": "DEV-INCIDENT-COMMS",
+      "path": "documents/DEV-INCIDENT-COMMS.md",
+      "title": "澄星演示科技：重大事件沟通与关闭",
+      "split": "dev",
+      "topic": "dev_incident_management",
+      "version": "2.9",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "2833d5fbac2427c3a1516df4053287571cfb92be4b975ee666360389a6989b2d"
+    },
+    {
+      "document_id": "DEV-ASSET-INVENTORY",
+      "path": "documents/DEV-ASSET-INVENTORY.md",
+      "title": "澄星演示科技：设备资产盘点规范",
+      "split": "dev",
+      "topic": "dev_asset_custody",
+      "version": "2.5",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "55ec26dcd299bd33d4c87af13159d3eb19ebfd921611619847d41e8735751f91"
+    },
+    {
+      "document_id": "DEV-ASSET-HANDOVER",
+      "path": "documents/DEV-ASSET-HANDOVER.md",
+      "title": "澄星演示科技：资产移交与报废附件",
+      "split": "dev",
+      "topic": "dev_asset_custody",
+      "version": "3.0",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "b93fc08d1ad25ca793c8dd6e9f70c56c75c76b1d0ec82dd1ed55a36b466de289"
+    },
+    {
+      "document_id": "DEV-PORTAL-INTAKE",
+      "path": "documents/DEV-PORTAL-INTAKE.md",
+      "title": "澄星演示科技：服务门户提交与补充信息",
+      "split": "dev",
+      "topic": "dev_service_portal",
+      "version": "2.8",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "0964af3da0eb2026ab30c13c62bdb5ce652c7c3e33a259c851738e13f598646b"
+    },
+    {
+      "document_id": "DEV-PORTAL-ROUTING",
+      "path": "documents/DEV-PORTAL-ROUTING.md",
+      "title": "澄星演示科技：服务门户分类与工单合并",
+      "split": "dev",
+      "topic": "dev_service_portal",
+      "version": "3.6",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "44d8ae11510c426906953b9482f237de221ab699cf482b27bf843141145bab91"
+    },
+    {
+      "document_id": "HOLD-CERT-LIFECYCLE",
+      "path": "documents/HOLD-CERT-LIFECYCLE.md",
+      "title": "岚屿样例服务：服务证书生命周期",
+      "split": "holdout",
+      "topic": "holdout_certificate",
+      "version": "2.3",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "e5c9cbc91a876df53036a1cb2cc4893c03b77ed6449c51b33dfdfcd240511b81"
+    },
+    {
+      "document_id": "HOLD-CERT-DNS",
+      "path": "documents/HOLD-CERT-DNS.md",
+      "title": "岚屿样例服务：证书域名校验与变更分工",
+      "split": "holdout",
+      "topic": "holdout_certificate",
+      "version": "1.9",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "d86af873f34a4d184b7d45a8501370aa4d8c95b80fdf3613308ac957a3ea9102"
+    },
+    {
+      "document_id": "HOLD-WIFI-VISITOR",
+      "path": "documents/HOLD-WIFI-VISITOR.md",
+      "title": "岚屿样例服务：访客无线使用规范",
+      "split": "holdout",
+      "topic": "holdout_visitor_wireless",
+      "version": "3.2",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "b4b24b33c956f0884ec8f2f989fc494856560a7bda841b36b815149fd48e9ded"
+    },
+    {
+      "document_id": "HOLD-WIFI-SPONSOR",
+      "path": "documents/HOLD-WIFI-SPONSOR.md",
+      "title": "岚屿样例服务：访客接待与活动无线",
+      "split": "holdout",
+      "topic": "holdout_visitor_wireless",
+      "version": "2.1",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "1bec00c2f191920fc17e752325d70bfda26497a3ffdb3853bd90495a2f40a05c"
+    },
+    {
+      "document_id": "HOLD-REPO-ARCHIVE",
+      "path": "documents/HOLD-REPO-ARCHIVE.md",
+      "title": "岚屿样例服务：代码库归档与重新启用",
+      "split": "holdout",
+      "topic": "holdout_repository",
+      "version": "4.1",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "3babdf65f831b3044259f1bd1e120b07896c158f634263bbc56c067321be3b81"
+    },
+    {
+      "document_id": "HOLD-REPO-BOT",
+      "path": "documents/HOLD-REPO-BOT.md",
+      "title": "岚屿样例服务：代码库机器人身份边界",
+      "split": "holdout",
+      "topic": "holdout_repository",
+      "version": "2.8",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "1e3197ed13914c8c353e82bbe11e1c6c414243bf413d0c7aa855eebf07f11f9e"
+    },
+    {
+      "document_id": "HOLD-DB-SANDBOX",
+      "path": "documents/HOLD-DB-SANDBOX.md",
+      "title": "岚屿样例服务：数据库沙盒申请说明",
+      "split": "holdout",
+      "topic": "holdout_database_sandbox",
+      "version": "1.7",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "08a5eb39d49383e555a7e423759f0fd6bec39d146076af75bf33643ca76ee6a3"
+    },
+    {
+      "document_id": "HOLD-DB-SAMPLE",
+      "path": "documents/HOLD-DB-SAMPLE.md",
+      "title": "岚屿样例服务：沙盒样本验收与延期",
+      "split": "holdout",
+      "topic": "holdout_database_sandbox",
+      "version": "2.2",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "a792e6daeef08615efe35f621c9864a101aa7627b7d9be9a4410769040969c6b"
+    },
+    {
+      "document_id": "HOLD-PRINT-RELEASE",
+      "path": "documents/HOLD-PRINT-RELEASE.md",
+      "title": "岚屿样例服务：保密打印与取件",
+      "split": "holdout",
+      "topic": "holdout_secure_print",
+      "version": "3.5",
+      "status": "current",
+      "contains_historical_excerpts": false,
+      "sha256": "68489d568e932f2e0ec0deeb26a758095547c9fe9712a6af115f688ea91b8977"
+    },
+    {
+      "document_id": "HOLD-PRINT-BATCH",
+      "path": "documents/HOLD-PRINT-BATCH.md",
+      "title": "岚屿样例服务：批量印制申请与相似队列",
+      "split": "holdout",
+      "topic": "holdout_secure_print",
+      "version": "2.4",
+      "status": "current",
+      "contains_historical_excerpts": true,
+      "sha256": "09af9d0790bb36dfea0978b4e3f207d038fc6e6024276d59dfdf96540ab3df3d"
+    }
+  ]
+}

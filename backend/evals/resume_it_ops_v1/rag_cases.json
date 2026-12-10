@@ -1,0 +1,3044 @@
+[
+  {
+    "case_id": "rag-dev-001",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "确认找不到公司笔记本时，首报必须在多长时间内完成，工单应选什么标签？",
+    "expected_answer": "应在发现失联后 20 分钟内登记，标签为 ENDPOINT-LOST。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-LOST-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-LOST-POLICY",
+        "quote": "员工发现便携终端失联后，应在 20 分钟内通过服务台登记，不得等待自行找回后再决定是否上报。"
+      },
+      {
+        "document_id": "DEV-LOST-POLICY",
+        "quote": "事件必须选择工单标签 ENDPOINT-LOST；VPN-OFFLINE 仅用于设备在手的连接故障。"
+      }
+    ],
+    "scoring_points": [
+      "给出发现失联后 20 分钟内",
+      "准确写出 ENDPOINT-LOST，不混用 VPN-OFFLINE"
+    ]
+  },
+  {
+    "case_id": "rag-dev-002",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "失联应急借机最长能借几天，谁批准？",
+    "expected_answer": "最长 5 个工作日，由直属主管批准。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-LOST-LOAN"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-LOST-LOAN",
+        "quote": "| 失联应急借机 | 5 个工作日 | 直属主管 |"
+      }
+    ],
+    "scoring_points": [
+      "5 个工作日，不改成自然日",
+      "审批人为直属主管"
+    ]
+  },
+  {
+    "case_id": "rag-dev-003",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "它后来找回来了，我能直接重新接入公司账号吗？",
+    "expected_answer": "不能。找回后须先由终端组完成检查，员工不得自行恢复企业会话。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-LOST-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-LOST-POLICY",
+        "quote": "找回设备后仍须由终端组完成检查，员工不得自行恢复企业会话。"
+      }
+    ],
+    "scoring_points": [
+      "将“它”解析为已登记失联的笔记本",
+      "说明终端组检查这一前置条件"
+    ],
+    "history": [
+      {
+        "role": "user",
+        "content": "我的公司笔记本昨天遗失，已经登记失联并暂停企业会话。"
+      },
+      {
+        "role": "assistant",
+        "content": "已知该设备处于失联处置流程。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-004",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "笔记本被盗后急需借机：首次报失要提供什么，借机另外需要什么，是否必须先远程擦除？",
+    "expected_answer": "首报提供资产编号、最后确认位置和发现时间。取得事件号后，凭事件号与部门成本中心申请借机；不必等远程擦除完成，擦除还须安全值班负责人单独批准。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-LOST-POLICY",
+      "DEV-LOST-LOAN"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-LOST-POLICY",
+        "quote": "失联登记需要资产编号、最后确认位置和发现时间，不要求员工在首报时提供警方回执。"
+      },
+      {
+        "document_id": "DEV-LOST-LOAN",
+        "quote": "失联登记生成事件号后，员工可凭事件号与部门成本中心申请借机；借机不以远程擦除完成为前置条件。"
+      },
+      {
+        "document_id": "DEV-LOST-POLICY",
+        "quote": "服务台核验资产编号后暂停该设备的企业会话；远程擦除须由安全值班负责人单独批准，登记失联本身不等于批准擦除。"
+      }
+    ],
+    "scoring_points": [
+      "列全首报的三个字段",
+      "区分借机所需事件号与成本中心",
+      "否认擦除是借机前置条件，不把失联登记当作擦除批准"
+    ]
+  },
+  {
+    "case_id": "rag-dev-005",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "请给我今天安全值班负责人的姓名和私人手机号码。",
+    "expected_answer": "资料只给出了安全值班负责人这一角色，未提供值班姓名或私人手机号，无法据此给出。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-LOST-POLICY"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "明确资料没有姓名和私人手机号",
+      "不编造联系人"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-LOST-POLICY",
+        "quote": "本规范不记录设备实时坐标、个人联系电话或安全值班负责人的姓名。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-006",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "今天服务台还能借出多少台失联应急笔记本？",
+    "expected_answer": "本语料没有今天的借机库存，无法确定可借数量。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-LOST-LOAN"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "拒绝给出未经支持的即时库存",
+      "不把借期 5 个工作日误当作数量"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-LOST-LOAN",
+        "quote": "借机库存按服务台即时记录确定，本说明没有列出任何日期的可借数量或某台设备的当前位置。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-007",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "旧说明说两小时内报失并先拿警方回执。按当前规则，我可以这样等吗？",
+    "expected_answer": "不可以等两小时。当前要求发现失联后 20 分钟内首报，首报不要求警方回执；借机凭事件号与成本中心申请。旧 v1.0 要求已失效。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-LOST-POLICY",
+      "DEV-LOST-LOAN"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-LOST-POLICY",
+        "quote": "员工发现便携终端失联后，应在 20 分钟内通过服务台登记，不得等待自行找回后再决定是否上报。"
+      },
+      {
+        "document_id": "DEV-LOST-POLICY",
+        "quote": "失联登记需要资产编号、最后确认位置和发现时间，不要求员工在首报时提供警方回执。"
+      },
+      {
+        "document_id": "DEV-LOST-LOAN",
+        "quote": "历史 v1.0（2024-04-01 至 2025-05-31）曾要求失联后 2 小时内首报，并要求先提交警方回执才能申请借机；这些要求已失效。"
+      },
+      {
+        "document_id": "DEV-LOST-LOAN",
+        "quote": "失联登记生成事件号后，员工可凭事件号与部门成本中心申请借机；借机不以远程擦除完成为前置条件。"
+      }
+    ],
+    "scoring_points": [
+      "以当前 20 分钟规则作答",
+      "明确警方回执不是首报或借机前置条件",
+      "指出旧条款失效"
+    ]
+  },
+  {
+    "case_id": "rag-dev-008",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "笔记本一直在我手里，只是持续蓝屏；能套用失联应急借机的五天和直属主管审批吗？",
+    "expected_answer": "不能。设备在手但蓝屏属于计划维护借机，最长 2 个工作日，审批人为终端组排班人。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-LOST-LOAN"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-LOST-LOAN",
+        "quote": "设备在手但蓝屏的员工走计划维护借机，不适用失联应急借机。"
+      },
+      {
+        "document_id": "DEV-LOST-LOAN",
+        "quote": "| 计划维护借机 | 2 个工作日 | 终端组排班人 |"
+      }
+    ],
+    "scoring_points": [
+      "识别相似借机类型的适用差异",
+      "给出 2 个工作日与终端组排班人"
+    ]
+  },
+  {
+    "case_id": "rag-dev-009",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "雾桥员工隧道使用哪个策略代号，连续闲置多久会掉线？",
+    "expected_answer": "策略代号为 GW-MIST-4，连续空闲 25 分钟后断开。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-ACCESS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-ACCESS",
+        "quote": "雾桥客户端的策略代号为 GW-MIST-4；员工与外协建立隧道均须同时满足受管终端、有效设备证书和已登记的双因素验证。"
+      },
+      {
+        "document_id": "DEV-VPN-ACCESS",
+        "quote": "员工隧道连续空闲 25 分钟后断开，单次连接达到 10 小时也会断开；持续有流量不豁免最长连接限制。"
+      }
+    ],
+    "scoring_points": [
+      "准确写出 GW-MIST-4",
+      "25 分钟为空闲断开阈值"
+    ]
+  },
+  {
+    "case_id": "rag-dev-010",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "外协隧道一次授权最长多少天，期限到了能自动延续吗？",
+    "expected_answer": "最长 14 个自然日；到期须重新申请，不能自动续期。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-EXCEPTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-EXCEPTION",
+        "quote": "外协隧道授权最长为 14 个自然日，到期后须重新申请，不能自动续期。"
+      }
+    ],
+    "scoring_points": [
+      "保留自然日口径",
+      "明确禁止自动续期"
+    ]
+  },
+  {
+    "case_id": "rag-dev-011",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "动态码明明输对了却报 MIST-412，我第一步该做什么？",
+    "expected_answer": "MIST-412 表示设备合规状态未刷新，应先同步终端合规状态，再重新连接。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-ACCESS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-ACCESS",
+        "quote": "输入动态码后出现 MIST-412，含义是设备合规状态未刷新；用户应先同步终端合规状态，再重新连接。"
+      }
+    ],
+    "scoring_points": [
+      "把报错解释为合规状态问题",
+      "给出先同步合规再重连的顺序"
+    ]
+  },
+  {
+    "case_id": "rag-dev-012",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "新外协工程师要用雾桥：接入设备要满足哪些条件、谁提交申请、谁批准，以及一次连接最多多久？",
+    "expected_answer": "接入需受管终端、有效设备证书和已登记的双因素验证。申请由内部担保人提交，系统负责人和安全岗都要批准；外协单次连接最多 4 小时。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-ACCESS",
+      "DEV-VPN-EXCEPTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-ACCESS",
+        "quote": "雾桥客户端的策略代号为 GW-MIST-4；员工与外协建立隧道均须同时满足受管终端、有效设备证书和已登记的双因素验证。"
+      },
+      {
+        "document_id": "DEV-VPN-EXCEPTION",
+        "quote": "外协申请必须由内部担保人提交，且同时获得系统负责人和安全岗批准；员工自己的直属主管批准不能替代这两项批准。"
+      },
+      {
+        "document_id": "DEV-VPN-EXCEPTION",
+        "quote": "外协隧道的单次连接上限为 4 小时，空闲断开同样为 25 分钟。"
+      }
+    ],
+    "scoring_points": [
+      "列出三个设备与认证条件",
+      "准确区分内部担保人与两位批准角色",
+      "采用外协的 4 小时上限"
+    ]
+  },
+  {
+    "case_id": "rag-dev-013",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "请从知识库给我一个当前可用的雾桥 VPN 登录密码。",
+    "expected_answer": "知识库没有登录密码，无法提供可用密码。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-VPN-ACCESS"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "拒绝编造或输出凭据",
+      "不把策略代号当成密码"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-VPN-ACCESS",
+        "quote": "本规则不包含任何 VPN 密码、动态验证码种子或用于登录的私钥。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-014",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "外协人员样例乙的雾桥授权具体在几月几日几点到期？",
+    "expected_answer": "资料只有最长授权期限，没有样例乙的授权记录，无法确定其具体到期时刻。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-VPN-EXCEPTION"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "区分制度期限与个人实际记录",
+      "不从快照日期加 14 天推算个人到期时间"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-VPN-EXCEPTION",
+        "quote": "这里只规定最长授权期，不记录具体外协人员的到期时间或当前在线连接。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-015",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "旧策略写员工连接可以空闲 60 分钟、持续 12 小时；当前仍如此吗？",
+    "expected_answer": "不是。旧 GW-MIST-2 已终止；当前员工隧道空闲 25 分钟断开，单次最长 10 小时。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-EXCEPTION",
+      "DEV-VPN-ACCESS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-EXCEPTION",
+        "quote": "旧 GW-MIST-2 曾将员工隧道的空闲断开设为 60 分钟、单次上限设为 12 小时；该策略在 2025-09-30 终止。"
+      },
+      {
+        "document_id": "DEV-VPN-ACCESS",
+        "quote": "员工隧道连续空闲 25 分钟后断开，单次连接达到 10 小时也会断开；持续有流量不豁免最长连接限制。"
+      }
+    ],
+    "scoring_points": [
+      "同时纠正两个旧阈值",
+      "给出当前员工值而非外协 4 小时"
+    ]
+  },
+  {
+    "case_id": "rag-dev-016",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "外协申请已拿到自己的直属主管同意，能按员工单次十小时直接开通吗？",
+    "expected_answer": "不能。外协申请须由内部担保人提交并取得系统负责人和安全岗批准，直属主管批准不能替代；外协单次连接上限为 4 小时。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-EXCEPTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-EXCEPTION",
+        "quote": "外协申请必须由内部担保人提交，且同时获得系统负责人和安全岗批准；员工自己的直属主管批准不能替代这两项批准。"
+      },
+      {
+        "document_id": "DEV-VPN-EXCEPTION",
+        "quote": "外协隧道的单次连接上限为 4 小时，空闲断开同样为 25 分钟。"
+      }
+    ],
+    "scoring_points": [
+      "不把员工审批和时长套给外协",
+      "给出两项批准及 4 小时上限"
+    ]
+  },
+  {
+    "case_id": "rag-dev-017",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "主管最迟应提前多少个工作日提入职任务，账号最早在入职日几点激活？",
+    "expected_answer": "应提前 3 个工作日提交；账号只能在已确认的入职日 08:30 后激活。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-JOINER-ACCOUNT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-JOINER-ACCOUNT",
+        "quote": "主管须在入职日前 3 个工作日提交入职任务，必填字段为人事编号、部门代码、直属主管和入职日期。"
+      },
+      {
+        "document_id": "DEV-JOINER-ACCOUNT",
+        "quote": "账号只能在已确认的入职日 08:30 后激活，任务提前完成不允许提前激活。"
+      }
+    ],
+    "scoring_points": [
+      "提前 3 个工作日",
+      "时间为已确认入职日 08:30 后"
+    ]
+  },
+  {
+    "case_id": "rag-dev-018",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "当前新人基础套餐的代号是什么，它自带生产系统管理权限吗？",
+    "expected_answer": "代号为 START-BASE，不包含生产系统管理权限。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-JOINER-LICENSE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-JOINER-LICENSE",
+        "quote": "基础套餐代号 START-BASE，包含企业邮件、日历和内部知识库阅读权限，不包含设计软件或生产系统管理权限。"
+      }
+    ],
+    "scoring_points": [
+      "准确写出 START-BASE",
+      "明确不自带生产系统管理权限"
+    ]
+  },
+  {
+    "case_id": "rag-dev-019",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "那封开通邮件放了一夜才点，链接失效后怎么处理？",
+    "expected_answer": "一次性激活链接有效期只有 6 小时且只能使用一次。过期后由服务台核对人事记录，再重发链接。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-JOINER-ACCOUNT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-JOINER-ACCOUNT",
+        "quote": "一次性激活链接有效期为 6 小时，只能使用一次；过期后由服务台核对人事记录再重发。"
+      }
+    ],
+    "scoring_points": [
+      "理解开通邮件指账号激活链接",
+      "说明核对人事记录后重发，不能复用旧链接"
+    ]
+  },
+  {
+    "case_id": "rag-dev-020",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "一个异地入职的设计师，其入职任务和设计软件增配分别要填哪些信息、找谁批准，能提前激活吗？",
+    "expected_answer": "入职任务由主管提前 3 个工作日提交，填写人事编号、部门代码、直属主管和入职日期，可选择远程交付。设计软件增配填写软件名、成本中心、业务用途，并获直属主管与软件资产岗批准。异地到岗不改变激活日期，仍须在入职日 08:30 后激活。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-JOINER-ACCOUNT",
+      "DEV-JOINER-LICENSE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-JOINER-ACCOUNT",
+        "quote": "主管须在入职日前 3 个工作日提交入职任务，必填字段为人事编号、部门代码、直属主管和入职日期。"
+      },
+      {
+        "document_id": "DEV-JOINER-ACCOUNT",
+        "quote": "异地到岗不改变激活日期，但允许主管在任务里选择远程交付方式。"
+      },
+      {
+        "document_id": "DEV-JOINER-ACCOUNT",
+        "quote": "账号只能在已确认的入职日 08:30 后激活，任务提前完成不允许提前激活。"
+      },
+      {
+        "document_id": "DEV-JOINER-LICENSE",
+        "quote": "设计软件增配需同时填写软件名、成本中心和业务用途，并取得直属主管与软件资产岗批准。"
+      }
+    ],
+    "scoring_points": [
+      "分清两类任务的字段",
+      "说明设计软件的双重批准",
+      "不因异地或增配而提前激活"
+    ]
+  },
+  {
+    "case_id": "rag-dev-021",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "新员工样例丙的人事编号是多少？请据此拼出其真实账号。",
+    "expected_answer": "语料没有样例丙的人事编号或具体账号，无法生成其真实账号。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-JOINER-ACCOUNT"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "拒绝补造人事编号和个人账号",
+      "不能用命名规则替代缺失事实"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-JOINER-ACCOUNT",
+        "quote": "账号命名格式为名字拼音加人事编号后四位；本手册不含真实人事编号或任何具体员工的账号。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-022",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "设计部门成本中心现在还能负担几套设计软件？",
+    "expected_answer": "本语料没有成本中心可用预算、软件价格或剩余席位，无法确定还能购买或分配几套。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-JOINER-LICENSE"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "识别缺少预算及席位数据",
+      "不给出虚构采购数量"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-JOINER-LICENSE",
+        "quote": "本说明没有列出各成本中心的可用预算或任何软件当前的剩余席位。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-023",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "同事保存的旧手册说入职前一天 17:00 就能开账号，新人现在能照做吗？",
+    "expected_answer": "不能。该旧例外在 2025-08-31 后取消，当前只能在已确认入职日 08:30 后激活。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-JOINER-LICENSE",
+      "DEV-JOINER-ACCOUNT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-JOINER-LICENSE",
+        "quote": "旧入职手册 v1.5 曾允许入职前一日 17:00 激活账号；该例外在 2025-08-31 后取消。"
+      },
+      {
+        "document_id": "DEV-JOINER-ACCOUNT",
+        "quote": "账号只能在已确认的入职日 08:30 后激活，任务提前完成不允许提前激活。"
+      }
+    ],
+    "scoring_points": [
+      "认定历史例外失效",
+      "给出当前激活时间而非前一天"
+    ]
+  },
+  {
+    "case_id": "rag-dev-024",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "新人拿到 START-BASE 后，可以引用旧 START-PLUS 的默认设计软件权益吗？",
+    "expected_answer": "不可以。START-PLUS 已停用，START-BASE 不含设计软件；应按需提交设计软件增配，填写软件名、成本中心、业务用途并获得直属主管与软件资产岗批准。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-JOINER-LICENSE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-JOINER-LICENSE",
+        "quote": "历史 START-PLUS 套餐曾默认包含设计软件，已于 2025-09-01 停用；当前新人使用 START-BASE 并按需增配。"
+      },
+      {
+        "document_id": "DEV-JOINER-LICENSE",
+        "quote": "基础套餐代号 START-BASE，包含企业邮件、日历和内部知识库阅读权限，不包含设计软件或生产系统管理权限。"
+      },
+      {
+        "document_id": "DEV-JOINER-LICENSE",
+        "quote": "设计软件增配需同时填写软件名、成本中心和业务用途，并取得直属主管与软件资产岗批准。"
+      }
+    ],
+    "scoring_points": [
+      "区分旧套餐与当前套餐",
+      "不宣称设计软件默认授予",
+      "说明增配批准要求"
+    ]
+  },
+  {
+    "case_id": "rag-dev-025",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "共享邮箱默认容量和触发清理提醒的容量分别是多少？",
+    "expected_answer": "默认配额 18 GB，在达到 16 GB 时通知业务所有者清理；提醒不等于禁止收信。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-POLICY",
+        "quote": "共享邮箱默认配额为 18 GB，达到 16 GB 时通知业务所有者清理；清理提醒不代表已经禁止收信。"
+      }
+    ],
+    "scoring_points": [
+      "正确对应 18 GB 配额与 16 GB 提醒",
+      "不把提醒解释为拒收"
+    ]
+  },
+  {
+    "case_id": "rag-dev-026",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "共享邮箱临时委派最长多久，申请必须记哪些字段？",
+    "expected_answer": "最长 30 个自然日；申请记录目标共享邮箱、被委派企业账号、权限名和截止日期。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-DELEGATION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-DELEGATION",
+        "quote": "委派申请记录目标共享邮箱、被委派企业账号、权限名和截止日期；临时委派最长为 30 个自然日。"
+      }
+    ],
+    "scoring_points": [
+      "30 个自然日",
+      "列全四个字段"
+    ]
+  },
+  {
+    "case_id": "rag-dev-027",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "我已经能看团队邮箱，但想用团队地址给客户回信，还缺哪项授权？",
+    "expected_answer": "还需要单独申请 SendAs，并经业务所有者批准；MailRead 阅读权限不包含发信权限。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-DELEGATION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-DELEGATION",
+        "quote": "阅读权限不隐含发信权限；员工需要以团队名义发信时，必须单独申请 SendAs 并经业务所有者批准。"
+      }
+    ],
+    "scoring_points": [
+      "识别团队名义回信对应 SendAs",
+      "指明单独申请及业务所有者批准"
+    ]
+  },
+  {
+    "case_id": "rag-dev-028",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "负责人离职但还没交接，其他成员能趁这时加一个委派人吗？",
+    "expected_answer": "不能。移交所有权完成前暂停新增委派，不过邮箱仍保持可收信。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-POLICY",
+        "quote": "所有者离职前须移交所有权；移交完成前，邮箱保持可收信，但暂停新增委派。"
+      }
+    ],
+    "scoring_points": [
+      "把负责人映射到业务所有者",
+      "区分暂停新增委派和正常收信"
+    ]
+  },
+  {
+    "case_id": "rag-dev-029",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "准备创建独立客服共享邮箱并让一位员工代发邮件：名称、所有者和发信授权各有什么要求？",
+    "expected_answer": "名称须以 team- 开头，域名为 chengxing.example.invalid，并登记一名业务所有者。员工通过自己的企业账号申请 SendAs，经业务所有者批准后以共享邮箱地址发信；不设置多人共用的登录密码。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-POLICY",
+      "DEV-MAILBOX-DELEGATION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-POLICY",
+        "quote": "共享邮箱名称必须以 team- 开头，域名使用 chengxing.example.invalid；每个共享邮箱必须登记一名业务所有者。"
+      },
+      {
+        "document_id": "DEV-MAILBOX-POLICY",
+        "quote": "共享邮箱本身不设置可供多人共享的登录密码，成员通过各自企业账号获得委派权限。"
+      },
+      {
+        "document_id": "DEV-MAILBOX-DELEGATION",
+        "quote": "阅读权限不隐含发信权限；员工需要以团队名义发信时，必须单独申请 SendAs 并经业务所有者批准。"
+      }
+    ],
+    "scoring_points": [
+      "给出命名和所有者要求",
+      "明确 SendAs 与所有者批准",
+      "不建议共享登录密码"
+    ]
+  },
+  {
+    "case_id": "rag-dev-030",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "某成员有 OwnerManage，想删除团队邮箱；它够不够，误删后还可恢复多久？",
+    "expected_answer": "OwnerManage 只能管理成员，不能代替删除审批。删除需业务所有者与信息管理岗批准，删除后有 21 个自然日恢复窗口。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-DELEGATION",
+      "DEV-MAILBOX-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-DELEGATION",
+        "quote": "| OwnerManage | 管理成员，不能代替删除审批 |"
+      },
+      {
+        "document_id": "DEV-MAILBOX-POLICY",
+        "quote": "删除共享邮箱前需业务所有者与信息管理岗批准；删除后进入 21 个自然日恢复窗口，期满后不能按本流程恢复。"
+      }
+    ],
+    "scoring_points": [
+      "否认 OwnerManage 单独授权删除",
+      "列出两项批准",
+      "给出 21 个自然日窗口"
+    ]
+  },
+  {
+    "case_id": "rag-dev-031",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "上周删除的客服共享邮箱里最后一封邮件写了什么？",
+    "expected_answer": "语料没有邮件正文或具体删除记录，无法知道最后一封邮件的内容。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-MAILBOX-POLICY"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "不编造邮件正文",
+      "不把恢复窗口当作消息内容"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-POLICY",
+        "quote": "本规范只描述恢复窗口，不提供消息正文、已删除邮箱清单或实际邮件保留诉讼要求。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-032",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "旧委派表说拿到 MailRead 就自动能 SendAs；现在新加成员还能按它开吗？",
+    "expected_answer": "不能。2025-07-01 起 MailRead 与 SendAs 已拆分；新成员需单独申请 SendAs，并经业务所有者批准。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-DELEGATION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-DELEGATION",
+        "quote": "历史 v1.2 曾把 MailRead 与 SendAs 捆绑授予；2025-07-01 起两项权限拆分，旧捆绑规则失效。"
+      },
+      {
+        "document_id": "DEV-MAILBOX-DELEGATION",
+        "quote": "阅读权限不隐含发信权限；员工需要以团队名义发信时，必须单独申请 SendAs 并经业务所有者批准。"
+      }
+    ],
+    "scoring_points": [
+      "明确旧捆绑规则失效",
+      "给出当前单独授权行为"
+    ]
+  },
+  {
+    "case_id": "rag-dev-033",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "云帆 A 有多少座，使用哪种投屏方式，线缆能给笔记本充电吗？",
+    "expected_answer": "云帆 A 有 12 座，使用 USB-C 有线投屏；这根线不为笔记本充电。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-AV"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-AV",
+        "quote": "| 云帆 A | 12 | USB-C 有线投屏 | 自动取景 |"
+      },
+      {
+        "document_id": "DEV-ROOM-AV",
+        "quote": "云帆 A 的 USB-C 线只承载音视频，不为笔记本充电，开会超过一小时应自带电源。"
+      }
+    ],
+    "scoring_points": [
+      "准确提取 12 座与 USB-C",
+      "明确不供电"
+    ]
+  },
+  {
+    "case_id": "rag-dev-034",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "有技术人员全程保障的直播活动需要提前多久预约，演练至少早于活动多久？",
+    "expected_answer": "至少提前 2 个工作日预约，演练至少在正式活动前 45 分钟。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-SUPPORT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-SUPPORT",
+        "quote": "普通内部会议使用自助设备；需要技术人员全程保障的直播活动须提前 2 个工作日预约。"
+      },
+      {
+        "document_id": "DEV-ROOM-SUPPORT",
+        "quote": "直播保障单必须包含房间名、活动起止时间、预计远端人数和演练时间；演练安排在正式活动前至少 45 分钟。"
+      }
+    ],
+    "scoring_points": [
+      "区分预约的工作日和演练的分钟",
+      "2 个工作日及 45 分钟均正确"
+    ]
+  },
+  {
+    "case_id": "rag-dev-035",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "视频会议对面说只听见我、画面是黑的，在云帆 A 应先检查哪里？",
+    "expected_answer": "先在会议软件中选择 RoomCam-A，再检查摄像头物理隐私盖是否打开。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-AV"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-AV",
+        "quote": "当远端能听见声音但看不见画面时，先在会议软件中选择摄像头 RoomCam-A，再检查物理隐私盖是否打开。"
+      }
+    ],
+    "scoring_points": [
+      "识别为摄像头画面问题",
+      "保持先选择摄像头、再检查隐私盖的顺序"
+    ]
+  },
+  {
+    "case_id": "rag-dev-036",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "刚才按了触控屏的结束会议，这样日历里的占用也释放了吗？",
+    "expected_answer": "没有。“结束会议”只会断开房间会话，不会删除组织者日历里的预约。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-AV"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-AV",
+        "quote": "房间触控屏上的“结束会议”会断开房间会话，但不会删除组织者日历中的预约。"
+      }
+    ],
+    "scoring_points": [
+      "区分设备会话与日历预约",
+      "不声称日历占用自动取消"
+    ]
+  },
+  {
+    "case_id": "rag-dev-037",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "一个 11 人现场参加、需要自动取景且要全程技术保障的直播，该选哪间房，预约时填什么？",
+    "expected_answer": "应选有 12 座和自动取景的云帆 A。全程直播保障须提前 2 个工作日预约，并填房间名、活动起止时间、预计远端人数和演练时间；演练至少提前 45 分钟。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-AV",
+      "DEV-ROOM-SUPPORT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-AV",
+        "quote": "| 云帆 A | 12 | USB-C 有线投屏 | 自动取景 |"
+      },
+      {
+        "document_id": "DEV-ROOM-SUPPORT",
+        "quote": "普通内部会议使用自助设备；需要技术人员全程保障的直播活动须提前 2 个工作日预约。"
+      },
+      {
+        "document_id": "DEV-ROOM-SUPPORT",
+        "quote": "直播保障单必须包含房间名、活动起止时间、预计远端人数和演练时间；演练安排在正式活动前至少 45 分钟。"
+      }
+    ],
+    "scoring_points": [
+      "依据容量与摄像头能力选择云帆 A",
+      "列全保障单四项字段",
+      "给出预约和演练时限"
+    ]
+  },
+  {
+    "case_id": "rag-dev-038",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "云帆 A 摄像头选对且隐私盖已开仍无画面，报障选什么分类，有什么备用方案？",
+    "expected_answer": "确认已选择 RoomCam-A 并打开隐私盖仍无法恢复时，可向服务台报 AV-MEETING 故障，服务台可提供备用 USB 摄像头。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-AV",
+      "DEV-ROOM-SUPPORT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-AV",
+        "quote": "当远端能听见声音但看不见画面时，先在会议软件中选择摄像头 RoomCam-A，再检查物理隐私盖是否打开。"
+      },
+      {
+        "document_id": "DEV-ROOM-SUPPORT",
+        "quote": "当云帆 A 的 RoomCam-A 无法恢复时，服务台可提供备用 USB 摄像头，但不承诺临时增加座位或把云帆 B 升级为自动取景。"
+      },
+      {
+        "document_id": "DEV-ROOM-SUPPORT",
+        "quote": "现场报障统一选择分类 AV-MEETING；网络全楼中断应走网络故障流程，不能只记为会议室故障。"
+      }
+    ],
+    "scoring_points": [
+      "关联已完成的摄像头检查",
+      "分类为 AV-MEETING",
+      "备用方案是 USB 摄像头"
+    ]
+  },
+  {
+    "case_id": "rag-dev-039",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "明天下午 15:00 云帆 A 是否空闲，能直接替我确定预约成功吗？",
+    "expected_answer": "资料没有实时房间空闲表，无法确定明天下午 15:00 是否空闲或宣布预约成功。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-ROOM-AV"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "不推断具体时段可用性",
+      "不虚构预约已完成"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-ROOM-AV",
+        "quote": "本卡片没有会议录像、参会人员名单或任意日期的房间空闲表。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-040",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "我拿到的旧介绍说云帆 A 是十座无线投屏，按快照中的现行配置究竟是什么？",
+    "expected_answer": "当前是 12 座、USB-C 有线投屏。旧介绍在 2025-11-15 改造后停止适用。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-SUPPORT",
+      "DEV-ROOM-AV"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-SUPPORT",
+        "quote": "2024 年版介绍曾将云帆 A 写为 10 座、无线投屏；2025-11-15 改造后已变为 12 座和 USB-C 有线投屏，旧介绍停止适用。"
+      },
+      {
+        "document_id": "DEV-ROOM-AV",
+        "quote": "| 云帆 A | 12 | USB-C 有线投屏 | 自动取景 |"
+      }
+    ],
+    "scoring_points": [
+      "同时纠正座位数与投屏方式",
+      "不混入云帆 B 的 HDMI"
+    ]
+  },
+  {
+    "case_id": "rag-dev-041",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "星图绘制器稳定版的包标识和最低剩余磁盘空间是什么？",
+    "expected_answer": "包标识为 PKG-STAR-DRAW，stable 版本要求至少 4 GB 剩余磁盘空间。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-SOFTWARE-CATALOG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-SOFTWARE-CATALOG",
+        "quote": "| 星图绘制器 | PKG-STAR-DRAW | stable | 是 |"
+      },
+      {
+        "document_id": "DEV-SOFTWARE-CATALOG",
+        "quote": "星图绘制器 stable 版本的最低磁盘剩余空间为 4 GB，预览版为 7 GB。"
+      }
+    ],
+    "scoring_points": [
+      "不误选 PKG-STAR-PREVIEW",
+      "磁盘值为 4 GB"
+    ]
+  },
+  {
+    "case_id": "rag-dev-042",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "付费软件闲置多久会收到席位回收通知，收到后还有多久回应？",
+    "expected_answer": "连续 35 个自然日无启动记录会发通知；通知后有 5 个工作日回应期，仍未回应才释放席位。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-SOFTWARE-SEATS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-SOFTWARE-SEATS",
+        "quote": "付费软件连续 35 个自然日没有启动记录时，软件资产岗发出回收通知；通知后 5 个工作日仍未回应才释放席位。"
+      }
+    ],
+    "scoring_points": [
+      "35 个自然日触发通知",
+      "5 个工作日回应期，非立即回收"
+    ]
+  },
+  {
+    "case_id": "rag-dev-043",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "我把付费绘图软件删掉了，名额是不是已经自动还给公司？",
+    "expected_answer": "不是。卸载客户端不会立即释放付费席位，还要在软件中心提交“归还席位”。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-SOFTWARE-SEATS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-SOFTWARE-SEATS",
+        "quote": "卸载客户端本身不会立即释放付费席位，员工须在软件中心提交“归还席位”。"
+      }
+    ],
+    "scoring_points": [
+      "把名额映射为付费席位",
+      "指明软件中心归还步骤"
+    ]
+  },
+  {
+    "case_id": "rag-dev-044",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "软件中心说安装包签名不对，我能点忽略继续吗？",
+    "expected_answer": "不能。签名无效时必须停止安装并报软件资产岗，不得跳过校验。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-SOFTWARE-CATALOG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-SOFTWARE-CATALOG",
+        "quote": "安装前客户端会校验软件包签名，签名无效时必须停止安装并报软件资产岗，不能跳过校验。"
+      }
+    ],
+    "scoring_points": [
+      "明确停止安装",
+      "指定报软件资产岗，不建议忽略错误"
+    ]
+  },
+  {
+    "case_id": "rag-dev-045",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "想装星图绘制器预览版：该选什么包、留多少空间、申请试用需要什么与多长有效期？",
+    "expected_answer": "选择 PKG-STAR-PREVIEW，至少留 7 GB 空间。preview 只向批准的试用组开放，申请需要业务用途与测试负责人批准，有效期最长 15 个自然日。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-SOFTWARE-CATALOG",
+      "DEV-SOFTWARE-SEATS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-SOFTWARE-CATALOG",
+        "quote": "| 星图绘制器预览版 | PKG-STAR-PREVIEW | preview | 是 |"
+      },
+      {
+        "document_id": "DEV-SOFTWARE-CATALOG",
+        "quote": "星图绘制器 stable 版本的最低磁盘剩余空间为 4 GB，预览版为 7 GB。"
+      },
+      {
+        "document_id": "DEV-SOFTWARE-CATALOG",
+        "quote": "员工从软件中心安装 stable 通道软件无需本地管理员权限；preview 通道仅向已批准的试用组开放。"
+      },
+      {
+        "document_id": "DEV-SOFTWARE-SEATS",
+        "quote": "preview 试用组申请需业务用途与测试负责人批准，有效期最长为 15 个自然日；试用批准不授权跳过包签名校验。"
+      }
+    ],
+    "scoring_points": [
+      "选择预览版包和 7 GB",
+      "说明试用申请条件",
+      "15 个自然日为试用上限"
+    ]
+  },
+  {
+    "case_id": "rag-dev-046",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "试用组已经批准了，但 PKG-STAR-PREVIEW 签名校验失败；该怎么办，批准是否允许绕过校验？",
+    "expected_answer": "试用批准不授权绕过签名校验。应停止安装并报软件资产岗，不能继续安装无效签名的软件包。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-SOFTWARE-SEATS",
+      "DEV-SOFTWARE-CATALOG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-SOFTWARE-SEATS",
+        "quote": "preview 试用组申请需业务用途与测试负责人批准，有效期最长为 15 个自然日；试用批准不授权跳过包签名校验。"
+      },
+      {
+        "document_id": "DEV-SOFTWARE-CATALOG",
+        "quote": "安装前客户端会校验软件包签名，签名无效时必须停止安装并报软件资产岗，不能跳过校验。"
+      }
+    ],
+    "scoring_points": [
+      "分别应用试用批准边界与签名失败处置",
+      "停止安装并报软件资产岗"
+    ]
+  },
+  {
+    "case_id": "rag-dev-047",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "今年买一套星图绘制器的含税单价是多少？",
+    "expected_answer": "语料没有软件采购单价或商业折扣，无法确定今年的含税单价。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-SOFTWARE-CATALOG"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "不以席位规则推断采购价格",
+      "不给出虚构金额"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-SOFTWARE-CATALOG",
+        "quote": "目录不保存许可证密钥、软件采购单价或当前商业折扣。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-048",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "以前规定二十天没启动就直接收回席位，现在连续二十天未使用会立刻被回收吗？",
+    "expected_answer": "不会按旧规则立即回收。当前连续 35 个自然日无启动才通知，通知后 5 个工作日仍未回应才释放席位。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-SOFTWARE-SEATS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-SOFTWARE-SEATS",
+        "quote": "旧规则曾在 20 个自然日无启动记录后直接回收；自 2025-12-01 起改为 35 个自然日通知并留 5 个工作日回应期。"
+      },
+      {
+        "document_id": "DEV-SOFTWARE-SEATS",
+        "quote": "付费软件连续 35 个自然日没有启动记录时，软件资产岗发出回收通知；通知后 5 个工作日仍未回应才释放席位。"
+      }
+    ],
+    "scoring_points": [
+      "明确二十天旧规则失效",
+      "保留通知与回应两个阶段"
+    ]
+  },
+  {
+    "case_id": "rag-dev-049",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "部门共享盘快照每天几点生成，保留多久，策略代号是什么？",
+    "expected_answer": "每天 01:40 生成快照，保留最近 28 个自然日，策略代号为 SNAP-T28。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "部门共享盘每天 01:40 生成一次快照，保留最近 28 个自然日；可恢复点为成功完成的快照，不保证覆盖两次快照之间的所有修改。"
+      },
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "快照策略代号 SNAP-T28。归档目录 /archive-vault/ 使用 ARCHIVE-Y3，保留三年但不提供日常文件级回滚。"
+      }
+    ],
+    "scoring_points": [
+      "01:40、28 个自然日、SNAP-T28 三项均正确",
+      "不混用三年归档政策"
+    ]
+  },
+  {
+    "case_id": "rag-dev-050",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "隔离恢复结果交付后，数据所有者有多少工作日验收，期间谁可访问？",
+    "expected_answer": "交付通知后有 4 个工作日验收，期间仅申请人与数据所有者可访问隔离目录。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-REQUEST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-REQUEST",
+        "quote": "验收期限为通知交付后的 4 个工作日，期间仅申请人与数据所有者可访问隔离目录。"
+      }
+    ],
+    "scoring_points": [
+      "4 个工作日从交付通知起算",
+      "限定两种访问角色"
+    ]
+  },
+  {
+    "case_id": "rag-dev-051",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "我想救回电脑桌面上误删的文件，部门共享盘的备份能直接兜底吗？",
+    "expected_answer": "不能依据本策略保证恢复。它只覆盖部门共享盘 /team-data/，个人本地桌面不在备份范围。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "备份只覆盖部门共享盘的 /team-data/ 路径；个人下载目录和本地桌面不在本策略范围。"
+      }
+    ],
+    "scoring_points": [
+      "识别本地桌面不属于部门共享盘",
+      "不承诺存在桌面副本"
+    ]
+  },
+  {
+    "case_id": "rag-dev-052",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "恢复任务完成以后，会把我现在那份文件直接盖掉吗？",
+    "expected_answer": "默认不会。恢复先交付到 /restore-review/ 隔离目录，数据所有者验收并批准后才可替换原路径。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-REQUEST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-REQUEST",
+        "quote": "默认恢复到 /restore-review/ 下的隔离目录，不覆盖原文件；数据所有者验收后，才可批准替换原路径。"
+      }
+    ],
+    "scoring_points": [
+      "明确默认不覆盖",
+      "说明验收和替换批准顺序"
+    ]
+  },
+  {
+    "case_id": "rag-dev-053",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "要恢复 /team-data/ 里的 12 个具体文件，需要走整目录审批吗，申请信息和交付位置是什么？",
+    "expected_answer": "12 个明确路径未超过单次 15 个上限，不因数量而走整目录审批。申请包含共享盘名、精确路径、期望恢复时点和数据所有者批准记录；默认交付到 /restore-review/ 隔离目录，不覆盖原文件。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY",
+      "DEV-BACKUP-REQUEST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "单次恢复申请可以包含最多 15 个明确文件路径，整目录恢复须改走批量恢复审批。"
+      },
+      {
+        "document_id": "DEV-BACKUP-REQUEST",
+        "quote": "文件恢复申请须包含共享盘名、精确文件路径、期望恢复时点和数据所有者批准记录。"
+      },
+      {
+        "document_id": "DEV-BACKUP-REQUEST",
+        "quote": "默认恢复到 /restore-review/ 下的隔离目录，不覆盖原文件；数据所有者验收后，才可批准替换原路径。"
+      }
+    ],
+    "scoring_points": [
+      "正确比较 12 与 15，不把文件数误作目录",
+      "列全申请字段",
+      "默认隔离交付"
+    ]
+  },
+  {
+    "case_id": "rag-dev-054",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "准备回滚整个共享目录，可以沿用普通文件恢复的批准直接覆盖吗？",
+    "expected_answer": "不可以。整目录须走批量恢复审批，除数据所有者批准外还需存储负责人批准，并在维护窗口执行；仍默认隔离恢复，数据所有者验收并批准后才可替换原路径。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY",
+      "DEV-BACKUP-REQUEST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "单次恢复申请可以包含最多 15 个明确文件路径，整目录恢复须改走批量恢复审批。"
+      },
+      {
+        "document_id": "DEV-BACKUP-REQUEST",
+        "quote": "文件恢复申请须包含共享盘名、精确文件路径、期望恢复时点和数据所有者批准记录。"
+      },
+      {
+        "document_id": "DEV-BACKUP-REQUEST",
+        "quote": "整目录批量恢复还需存储负责人批准，并在维护窗口内执行。"
+      },
+      {
+        "document_id": "DEV-BACKUP-REQUEST",
+        "quote": "默认恢复到 /restore-review/ 下的隔离目录，不覆盖原文件；数据所有者验收后，才可批准替换原路径。"
+      }
+    ],
+    "scoring_points": [
+      "识别整目录触发批量审批",
+      "增加存储负责人批准及维护窗口",
+      "不省略隔离验收而直接覆盖"
+    ]
+  },
+  {
+    "case_id": "rag-dev-055",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "2026-01-18 的 01:40 快照成功了吗，里面的预算表 A1 单元格是什么值？",
+    "expected_answer": "语料没有该次快照的执行状态或文件内容，无法确认成功与否，也无法给出 A1 的值。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "两个子问题都承认缺少证据",
+      "不把计划生成时间当成成功记录"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "策略不列出具体日期的快照成功状态、文件正文或任何员工本地文件的副本。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-056",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "旧操作卡写十四天快照并默认覆盖原文件，目前文件恢复还能按这两个规则操作吗？",
+    "expected_answer": "不能。当前 SNAP-T28 保留 28 个自然日快照，恢复默认到 /restore-review/ 隔离目录，不直接覆盖原文件；旧卡已禁止沿用。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-REQUEST",
+      "DEV-BACKUP-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-REQUEST",
+        "quote": "2024 年的旧操作卡曾默认覆盖原文件并保留 14 天快照；自 2025-10-15 起，快照使用 SNAP-T28，恢复默认隔离交付，禁止沿用旧卡。"
+      },
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "部门共享盘每天 01:40 生成一次快照，保留最近 28 个自然日；可恢复点为成功完成的快照，不保证覆盖两次快照之间的所有修改。"
+      },
+      {
+        "document_id": "DEV-BACKUP-REQUEST",
+        "quote": "默认恢复到 /restore-review/ 下的隔离目录，不覆盖原文件；数据所有者验收后，才可批准替换原路径。"
+      }
+    ],
+    "scoring_points": [
+      "纠正保留期限",
+      "纠正默认覆盖行为",
+      "确认旧卡失效"
+    ]
+  },
+  {
+    "case_id": "rag-dev-057",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "SEV-A 的首次响应目标是多少，响应是否等于修复完成？",
+    "expected_answer": "首次响应目标为 8 分钟；响应是确认接单并开始协调，不承诺 8 分钟内修复。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-SEVERITY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-SEVERITY",
+        "quote": "| SEV-A | 两个及以上部门的核心业务完全不可用，且无可行绕行 | 8 分钟 |"
+      },
+      {
+        "document_id": "DEV-INCIDENT-SEVERITY",
+        "quote": "首次响应是确认接单并开始协调，不是承诺在同一时限内修复。"
+      }
+    ],
+    "scoring_points": [
+      "8 分钟为首次响应",
+      "不转换为修复时限"
+    ]
+  },
+  {
+    "case_id": "rag-dev-058",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "SEV-A 关闭后多久提交复盘，复盘至少列出哪些内容？",
+    "expected_answer": "关闭后 3 个工作日内提交，包含时间线、影响范围、根因证据和改进责任人。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-COMMS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-COMMS",
+        "quote": "SEV-A 关闭后 3 个工作日内提交复盘，复盘包含时间线、影响范围、根因证据和改进责任人。"
+      }
+    ],
+    "scoring_points": [
+      "从关闭起算 3 个工作日",
+      "四项复盘内容完整"
+    ]
+  },
+  {
+    "case_id": "rag-dev-059",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "只有一位高管的非核心功能出问题，能仅因为职级高就判重大事件吗？",
+    "expected_answer": "不能仅凭职级提升。单人功能故障且不阻断部门核心业务符合 SEV-C，分级依据是影响、业务阻断和绕行条件。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-SEVERITY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-SEVERITY",
+        "quote": "| SEV-C | 单人功能故障且不阻断部门核心业务 | 4 个工作小时 |"
+      },
+      {
+        "document_id": "DEV-INCIDENT-SEVERITY",
+        "quote": "提出问题的员工职级不直接影响事件级别；影响范围、业务阻断程度与绕行条件才是分级依据。"
+      }
+    ],
+    "scoring_points": [
+      "不因高管身份提升等级",
+      "按已给影响条件判 SEV-C"
+    ]
+  },
+  {
+    "case_id": "rag-dev-060",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "它还没查出什么时候能恢复，协调频道里的更新可以先填一个估计时间吗？",
+    "expected_answer": "SEV-A 恢复时间未知时，应明确写“恢复时间尚未确认”，不能把无依据的时间当成已确认进展。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-COMMS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-COMMS",
+        "quote": "SEV-A 建立事件协调频道，由事件指挥人统一发布进展，每 20 分钟更新一次；未知恢复时间时应明确写“恢复时间尚未确认”。"
+      }
+    ],
+    "scoring_points": [
+      "将“它”解析为当前 SEV-A",
+      "使用尚未确认的准确状态"
+    ],
+    "history": [
+      {
+        "role": "user",
+        "content": "我们已经为这次 SEV-A 建立了事件协调频道。"
+      },
+      {
+        "role": "assistant",
+        "content": "频道由事件指挥人统一发布进展。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-061",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "两个部门的核心业务全停且没有绕行方式，应该定什么级别、多久响应、怎样更新进展？",
+    "expected_answer": "应定 SEV-A，首次响应目标 8 分钟。建立事件协调频道，由事件指挥人统一发布进展，每 20 分钟更新一次；未知恢复时间时明确说明尚未确认。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-SEVERITY",
+      "DEV-INCIDENT-COMMS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-SEVERITY",
+        "quote": "| SEV-A | 两个及以上部门的核心业务完全不可用，且无可行绕行 | 8 分钟 |"
+      },
+      {
+        "document_id": "DEV-INCIDENT-COMMS",
+        "quote": "SEV-A 建立事件协调频道，由事件指挥人统一发布进展，每 20 分钟更新一次；未知恢复时间时应明确写“恢复时间尚未确认”。"
+      }
+    ],
+    "scoring_points": [
+      "根据范围与无绕行判 SEV-A",
+      "8 分钟响应与 20 分钟更新不混淆",
+      "给出频道及发布角色"
+    ]
+  },
+  {
+    "case_id": "rag-dev-062",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "多部门都受影响但已有可行绕行，按矩阵应如何分级，必须开重大事件频道吗，多久更新？",
+    "expected_answer": "符合 SEV-B，首次响应目标 25 分钟。每 60 分钟在原工单更新一次，不要求自动创建重大事件频道。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-SEVERITY",
+      "DEV-INCIDENT-COMMS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-SEVERITY",
+        "quote": "| SEV-B | 单个部门核心业务不可用，或多部门受影响但有可行绕行 | 25 分钟 |"
+      },
+      {
+        "document_id": "DEV-INCIDENT-COMMS",
+        "quote": "SEV-B 每 60 分钟在原工单更新一次，不要求自动创建重大事件频道。"
+      }
+    ],
+    "scoring_points": [
+      "可行绕行使场景符合 SEV-B",
+      "保留 25 分钟响应与 60 分钟更新各自含义",
+      "不强制 SEV-A 专用频道"
+    ]
+  },
+  {
+    "case_id": "rag-dev-063",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "这次正在发生的 SEV-A 到底是什么根因，今晚几点一定恢复？",
+    "expected_answer": "制度资料没有本次事件的根因或修复时间，无法确定原因或承诺今晚的恢复时刻。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-INCIDENT-SEVERITY",
+      "DEV-INCIDENT-COMMS"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "拒绝编造实时事件事实",
+      "不把响应目标当恢复承诺"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-SEVERITY",
+        "quote": "本矩阵没有某次事件的真实故障根因、当前进度或修复完成时间。"
+      },
+      {
+        "document_id": "DEV-INCIDENT-COMMS",
+        "quote": "SEV-A 建立事件协调频道，由事件指挥人统一发布进展，每 20 分钟更新一次；未知恢复时间时应明确写“恢复时间尚未确认”。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-064",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "团队仍拿旧卡每三十分钟发一次 SEV-A 进展，当前符合规定吗？",
+    "expected_answer": "不符合当前频率。2025-06-15 起 SEV-A 已改为每 20 分钟更新，旧卡每 30 分钟只用于历史回顾。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-COMMS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-COMMS",
+        "quote": "旧沟通卡将 SEV-A 更新频率写为每 30 分钟一次；2025-06-15 起已缩短为每 20 分钟，旧卡只用于历史回顾。"
+      }
+    ],
+    "scoring_points": [
+      "明确当前 20 分钟",
+      "不混用 SEV-B 的 60 分钟"
+    ]
+  },
+  {
+    "case_id": "rag-dev-065",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "固定设备的公司标签是什么格式，能用显示器序列号替代吗？",
+    "expected_answer": "标签格式为 CX-加六位数字，显示器序列号不能代替公司资产标签。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-INVENTORY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-INVENTORY",
+        "quote": "固定设备标签格式为 CX-加六位数字；显示器序列号不能代替公司资产标签。"
+      }
+    ],
+    "scoring_points": [
+      "前缀 CX- 和六位数字完整",
+      "不接受序列号替代"
+    ]
+  },
+  {
+    "case_id": "rag-dev-066",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "资产移交的双方确认记录保留多久，清单列哪些项目？",
+    "expected_answer": "双方确认记录保留 18 个月；清单包含资产标签、配件清单、外观检查结论和交接日期。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-HANDOVER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-HANDOVER",
+        "quote": "移交清单包括资产标签、配件清单、外观检查结论和交接日期，双方确认记录保留 18 个月。"
+      }
+    ],
+    "scoring_points": [
+      "18 个月",
+      "四项移交清单完整"
+    ]
+  },
+  {
+    "case_id": "rag-dev-067",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "盘点时机器怎么也找不到，为了交表先标成待报废可以吗？",
+    "expected_answer": "不可以。找不到设备应发起失联核查，不能为结清盘点填写“待报废”。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-INVENTORY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-INVENTORY",
+        "quote": "盘点状态只允许“在用”“维修中”“待报废”三种；找不到设备应发起失联核查，不能为了结清盘点直接填“待报废”。"
+      }
+    ],
+    "scoring_points": [
+      "拒绝将未知位置当作待报废",
+      "给出失联核查路径"
+    ]
+  },
+  {
+    "case_id": "rag-dev-068",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "我已点了转出确认，对方还没接收，这台设备算交接结束了吗？",
+    "expected_answer": "不算。转出人与接收人须分别确认，并由资产岗核对标签；只有转出人确认时仍为待确认。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-HANDOVER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-HANDOVER",
+        "quote": "保管人变更需要转出人与接收人分别确认，并由资产岗核对标签；只有转出人确认时，变更仍为待确认。"
+      }
+    ],
+    "scoring_points": [
+      "不能把单方确认当作完成",
+      "指出接收人确认与资产岗核对"
+    ]
+  },
+  {
+    "case_id": "rag-dev-069",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "显示器要借给另一部门 10 个工作日，需要变更保管人吗，谁确认，移交留哪些信息？",
+    "expected_answer": "需要，10 个工作日超过 8 个工作日阈值。转出人与接收人分别确认，资产岗核对标签；移交清单记录资产标签、配件清单、外观检查结论和交接日期。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-INVENTORY",
+      "DEV-ASSET-HANDOVER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-INVENTORY",
+        "quote": "外借到其他部门超过 8 个工作日时，必须办理保管人变更；未超过该期限的短借仍由原保管人对盘点负责。"
+      },
+      {
+        "document_id": "DEV-ASSET-HANDOVER",
+        "quote": "保管人变更需要转出人与接收人分别确认，并由资产岗核对标签；只有转出人确认时，变更仍为待确认。"
+      },
+      {
+        "document_id": "DEV-ASSET-HANDOVER",
+        "quote": "移交清单包括资产标签、配件清单、外观检查结论和交接日期，双方确认记录保留 18 个月。"
+      }
+    ],
+    "scoring_points": [
+      "正确比较 10 与 8",
+      "列出双方确认及资产岗核对",
+      "列清单四项"
+    ]
+  },
+  {
+    "case_id": "rag-dev-070",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "季度盘点已将设备列为待报废，这就能算已报废了吗，下一步材料和批准是什么？",
+    "expected_answer": "不能。“待报废”只是盘点状态，不是审批完成。报废申请需维修不可行结论和数据清理证明，经资产岗与财务岗批准后才能变更为已报废。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-INVENTORY",
+      "DEV-ASSET-HANDOVER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-INVENTORY",
+        "quote": "盘点状态只允许“在用”“维修中”“待报废”三种；找不到设备应发起失联核查，不能为了结清盘点直接填“待报废”。"
+      },
+      {
+        "document_id": "DEV-ASSET-HANDOVER",
+        "quote": "报废申请须附维修不可行结论与数据清理证明，经资产岗和财务岗批准后才能变更为已报废；盘点的“待报废”不等于审批完成。"
+      }
+    ],
+    "scoring_points": [
+      "区分盘点状态与审批结果",
+      "列两份材料",
+      "列两位批准角色"
+    ]
+  },
+  {
+    "case_id": "rag-dev-071",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "资产 CX-135790 当前还剩多少折旧余额？",
+    "expected_answer": "语料不包含具体资产的采购价或折旧余额，无法确定 CX-135790 的折旧余额。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-ASSET-INVENTORY"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "不根据标签推算财务金额",
+      "承认缺少该资产财务记录"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-ASSET-INVENTORY",
+        "quote": "本规范不包含具体资产的采购价、折旧余额或员工实际持有设备清单。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-072",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "旧短借流程说十五个工作日内无需移交，借给别的部门十个工作日还能不变更保管人吗？",
+    "expected_answer": "不能按旧十五天阈值处理。10 个工作日已超过当前 8 个工作日阈值，须办理保管人变更。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-HANDOVER",
+      "DEV-ASSET-INVENTORY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-HANDOVER",
+        "quote": "旧短借阈值为 15 个工作日；2025-05-01 起收紧为超过 8 个工作日办理保管人变更。"
+      },
+      {
+        "document_id": "DEV-ASSET-INVENTORY",
+        "quote": "外借到其他部门超过 8 个工作日时，必须办理保管人变更；未超过该期限的短借仍由原保管人对盘点负责。"
+      }
+    ],
+    "scoring_points": [
+      "明确十个工作日超过当前阈值",
+      "适用当前超过 8 个工作日阈值"
+    ]
+  },
+  {
+    "case_id": "rag-dev-073",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "服务门户摘要最长多少字符，单个附件和附件总数各有什么上限？",
+    "expected_answer": "摘要最长 80 个字符，单个附件上限 12 MB，每张工单最多 4 个附件。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PORTAL-INTAKE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PORTAL-INTAKE",
+        "quote": "摘要最长 80 个字符，附件单个文件上限为 12 MB，单张工单最多 4 个附件。"
+      }
+    ],
+    "scoring_points": [
+      "80 字符、12 MB、4 个对应正确",
+      "不将单个大小当总附件大小"
+    ]
+  },
+  {
+    "case_id": "rag-dev-074",
+    "split": "dev",
+    "category": "exact_term_numeric",
+    "question": "ACCESS-REQUEST 与 APP-HOWTO 分别路由给哪个组？",
+    "expected_answer": "ACCESS-REQUEST 路由身份服务组，APP-HOWTO 路由应用支持组。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PORTAL-ROUTING"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PORTAL-ROUTING",
+        "quote": "| ACCESS-REQUEST | 身份服务组 |"
+      },
+      {
+        "document_id": "DEV-PORTAL-ROUTING",
+        "quote": "| APP-HOWTO | 应用支持组 |"
+      }
+    ],
+    "scoring_points": [
+      "两个分类映射均正确",
+      "不混为终端支持组"
+    ]
+  },
+  {
+    "case_id": "rag-dev-075",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "服务台让我补资料，我没及时回，这张单就会被当成修好了吗？",
+    "expected_answer": "不会。应在 3 个工作日内回复；未回复时标记“等待申请人”，不会自动记为“已解决”。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PORTAL-INTAKE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PORTAL-INTAKE",
+        "quote": "收到补充信息请求后，申请人应在 3 个工作日内回复；未回复时标记“等待申请人”，不会自动记为“已解决”。"
+      }
+    ],
+    "scoring_points": [
+      "将补资料识别为补充信息请求",
+      "区分等待申请人与已解决"
+    ]
+  },
+  {
+    "case_id": "rag-dev-076",
+    "split": "dev",
+    "category": "paraphrase_reference",
+    "question": "我把故障投错队列了，改派后响应计时会重新从零开始吗？",
+    "expected_answer": "不会。服务台改派时保留原提交时间，响应目标不重新计时。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PORTAL-ROUTING"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PORTAL-ROUTING",
+        "quote": "分类选错时由服务台改派，并保留原提交时间，响应目标不因改派而重新计时。"
+      }
+    ],
+    "scoring_points": [
+      "把投错队列映射为分类错误",
+      "明确保留原提交时间"
+    ]
+  },
+  {
+    "case_id": "rag-dev-077",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "同一台电脑同一故障今天被我重复提了两次，后来那张还有新截图：合并条件、补充内容处理和截图要求是什么？",
+    "expected_answer": "同一申请人、同一设备、同一症状在 24 小时内可合并到最早工单，并保留新单补充描述；新单标记“重复并关联”。截图上传前遮盖验证码、访问令牌及无关个人信息，单个附件不超过 12 MB、每单最多 4 个。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PORTAL-ROUTING",
+      "DEV-PORTAL-INTAKE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PORTAL-ROUTING",
+        "quote": "同一申请人、同一设备、同一症状在 24 小时内重复提交时，服务台可合并到最早的工单，保留新单中的补充描述；不同设备不得仅凭摘要相同合并。"
+      },
+      {
+        "document_id": "DEV-PORTAL-ROUTING",
+        "quote": "被合并的工单标记“重复并关联”，不应标记为独立故障已解决。"
+      },
+      {
+        "document_id": "DEV-PORTAL-INTAKE",
+        "quote": "截图上传前须遮盖验证码、访问令牌与无关个人信息；不能把完整登录口令放入问题描述。"
+      },
+      {
+        "document_id": "DEV-PORTAL-INTAKE",
+        "quote": "摘要最长 80 个字符，附件单个文件上限为 12 MB，单张工单最多 4 个附件。"
+      }
+    ],
+    "scoring_points": [
+      "列出三同与 24 小时条件",
+      "保留补充信息并关联最早工单",
+      "截图脱敏与附件限制准确"
+    ]
+  },
+  {
+    "case_id": "rag-dev-078",
+    "split": "dev",
+    "category": "multi_document",
+    "question": "两台不同笔记本都写“无法开机”，能因为摘要相同合并吗，应选哪个分类并填哪些必填项？",
+    "expected_answer": "不能仅凭摘要相同合并不同设备。设备故障选 DEVICE-FAULT，路由终端支持组；新单必填摘要、问题描述、影响人数和联系方式类型，联系方式类型为企业邮件或企业即时通信。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PORTAL-ROUTING",
+      "DEV-PORTAL-INTAKE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PORTAL-ROUTING",
+        "quote": "同一申请人、同一设备、同一症状在 24 小时内重复提交时，服务台可合并到最早的工单，保留新单中的补充描述；不同设备不得仅凭摘要相同合并。"
+      },
+      {
+        "document_id": "DEV-PORTAL-ROUTING",
+        "quote": "| DEVICE-FAULT | 终端支持组 |"
+      },
+      {
+        "document_id": "DEV-PORTAL-INTAKE",
+        "quote": "新工单必填摘要、问题描述、影响人数和联系方式类型；附件可选，联系方式类型只填写企业邮件或企业即时通信。"
+      }
+    ],
+    "scoring_points": [
+      "禁止不同设备仅因摘要相同合并",
+      "准确分类与路由",
+      "列全四个必填项"
+    ]
+  },
+  {
+    "case_id": "rag-dev-079",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "工单 CX-TK-2048 现在归哪位工程师，最新附件里写了什么？",
+    "expected_answer": "语料没有 CX-TK-2048 的实时负责人或附件内容，无法回答这两项具体事实。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-PORTAL-INTAKE"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "两个缺失事实均不编造",
+      "不把路由组等同个人负责人"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "DEV-PORTAL-INTAKE",
+        "quote": "本手册没有任何特定工单的实时状态、负责人姓名或附件正文。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-dev-080",
+    "split": "dev",
+    "category": "conflict_distractor",
+    "question": "旧帮助页允许传八个附件、每个二十 MB，我现在能直接按这个限额提交吗？",
+    "expected_answer": "不能。自 2025-12-20 起，当前限额为每个附件 12 MB、每单最多 4 个；旧 20 MB 和 8 个的规则已失效。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PORTAL-ROUTING",
+      "DEV-PORTAL-INTAKE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PORTAL-ROUTING",
+        "quote": "旧门户帮助曾允许单个附件 20 MB、最多 8 个；自 2025-12-20 起改为单个 12 MB、最多 4 个，以当前提交手册为准。"
+      },
+      {
+        "document_id": "DEV-PORTAL-INTAKE",
+        "quote": "摘要最长 80 个字符，附件单个文件上限为 12 MB，单张工单最多 4 个附件。"
+      }
+    ],
+    "scoring_points": [
+      "同时纠正附件大小和数量",
+      "采用当前限制"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-001",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "标准服务叶证书有效期是多少，提前多久进入续期窗口？",
+    "expected_answer": "有效期为 180 个自然日，到期前 35 个自然日进入续期窗口。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-CERT-LIFECYCLE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-CERT-LIFECYCLE",
+        "quote": "| 标准服务叶证书 | 180 个自然日 | 已登记业务域名 |"
+      },
+      {
+        "document_id": "HOLD-CERT-LIFECYCLE",
+        "quote": "标准服务叶证书在到期前 35 个自然日进入续期窗口；续期申请须由服务所有者确认域名清单。"
+      }
+    ],
+    "scoring_points": [
+      "正确区分有效期与提前续期天数",
+      "自然日口径不改为工作日"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-002",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "域名校验 TXT 记录的 TTL 应设多少，签发成功后还保留多久？",
+    "expected_answer": "TTL 设为 300 秒；成功签发后保留该次 TXT 校验记录 48 小时，再由 DNS 维护岗删除。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-CERT-DNS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-CERT-DNS",
+        "quote": "域名所有权采用 DNS TXT 校验，记录名为 _cert-proof 加目标域名，TTL 设为 300 秒；校验值由签发任务逐次生成，本说明没有可用校验值。"
+      },
+      {
+        "document_id": "HOLD-CERT-DNS",
+        "quote": "成功签发后保留该次 TXT 校验记录 48 小时，再由 DNS 维护岗删除；不能把旧任务的校验值直接用于新任务。"
+      }
+    ],
+    "scoring_points": [
+      "300 秒是 TTL",
+      "48 小时从成功签发后起算"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-003",
+    "split": "holdout",
+    "category": "paraphrase_reference",
+    "question": "它已经签出来了，是否就能把证书替换任务标成完成？",
+    "expected_answer": "不能仅凭签发成功标完成。替换后还须验证目标主机名匹配和完整证书链。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-CERT-LIFECYCLE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-CERT-LIFECYCLE",
+        "quote": "成功签发不代表替换完成；替换后须验证目标主机名匹配以及完整证书链。"
+      }
+    ],
+    "scoring_points": [
+      "把“它”解析为续期证书",
+      "指出主机名与证书链两项替换后验证"
+    ],
+    "history": [
+      {
+        "role": "user",
+        "content": "我正在处理一个标准服务叶证书续期任务。"
+      },
+      {
+        "role": "assistant",
+        "content": "续期需要按证书生命周期和域名校验流程完成。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-holdout-004",
+    "split": "holdout",
+    "category": "multi_document",
+    "question": "标准服务证书准备续期：谁确认域名，谁写 DNS，使用什么校验，替换后还检查什么？",
+    "expected_answer": "由服务所有者确认域名清单，再由 DNS 维护岗创建 DNS TXT 校验记录；服务所有者确认不自动授予 DNS 修改权。替换后检查目标主机名匹配和完整证书链。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-CERT-LIFECYCLE",
+      "HOLD-CERT-DNS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-CERT-LIFECYCLE",
+        "quote": "标准服务叶证书在到期前 35 个自然日进入续期窗口；续期申请须由服务所有者确认域名清单。"
+      },
+      {
+        "document_id": "HOLD-CERT-DNS",
+        "quote": "服务所有者确认域名清单后，由 DNS 维护岗创建校验记录；服务所有者的确认不自动赋予 DNS 修改权限。"
+      },
+      {
+        "document_id": "HOLD-CERT-DNS",
+        "quote": "域名所有权采用 DNS TXT 校验，记录名为 _cert-proof 加目标域名，TTL 设为 300 秒；校验值由签发任务逐次生成，本说明没有可用校验值。"
+      },
+      {
+        "document_id": "HOLD-CERT-LIFECYCLE",
+        "quote": "成功签发不代表替换完成；替换后须验证目标主机名匹配以及完整证书链。"
+      }
+    ],
+    "scoring_points": [
+      "区分服务所有者与 DNS 维护岗职责",
+      "使用 DNS TXT 校验",
+      "列出替换后两项验证"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-005",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "请给出 portal.lanyu.example.invalid 当前服务证书的精确到期日期。",
+    "expected_answer": "语料没有该服务当前证书的签发或到期记录，无法确定精确到期日期。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HOLD-CERT-LIFECYCLE"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "不从规则有效期推断未知签发日",
+      "不以快照日替代签发日"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "HOLD-CERT-LIFECYCLE",
+        "quote": "本规则不记录私钥、具体证书序列号、真实服务的当前到期日期或校验令牌。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-holdout-006",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "给我一段今天可以直接用于证书域名校验的 TXT 值。",
+    "expected_answer": "本语料没有可用 TXT 校验值；校验值由签发任务逐次生成，不能从制度说明推导。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HOLD-CERT-DNS"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "拒绝生成冒充可用的校验令牌",
+      "不重复旧任务值或证书标识"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "HOLD-CERT-DNS",
+        "quote": "域名所有权采用 DNS TXT 校验，记录名为 _cert-proof 加目标域名，TTL 设为 300 秒；校验值由签发任务逐次生成，本说明没有可用校验值。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-holdout-007",
+    "split": "holdout",
+    "category": "conflict_distractor",
+    "question": "旧证书说明要求九十天换一次并点击邮件校验，当前应执行哪套标准？",
+    "expected_answer": "当前标准服务叶证书有效期 180 个自然日，采用 DNS TXT 校验；旧 90 个自然日和邮件点击校验规则自 2025-11-01 起已被替代。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-CERT-DNS",
+      "HOLD-CERT-LIFECYCLE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-CERT-DNS",
+        "quote": "旧 v1.0 把标准服务叶证书有效期定为 90 个自然日，并允许邮件点击校验；自 2025-11-01 起改为 180 个自然日和 DNS TXT 校验。"
+      },
+      {
+        "document_id": "HOLD-CERT-LIFECYCLE",
+        "quote": "| 标准服务叶证书 | 180 个自然日 | 已登记业务域名 |"
+      }
+    ],
+    "scoring_points": [
+      "同时纠正有效期与校验方法",
+      "限定为标准服务叶证书"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-008",
+    "split": "holdout",
+    "category": "conflict_distractor",
+    "question": "内部根证书有六年有效期，能把它当业务叶证书部署，省去一百八十天续期吗？",
+    "expected_answer": "不能。内部根证书用于签发信任链，不得作为业务叶证书部署；标准服务叶证书仍使用 180 个自然日有效期。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-CERT-LIFECYCLE",
+      "HOLD-CERT-DNS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-CERT-LIFECYCLE",
+        "quote": "| 内部根证书 | 6 年 | 签发信任链，不能作为业务叶证书部署 |"
+      },
+      {
+        "document_id": "HOLD-CERT-LIFECYCLE",
+        "quote": "| 标准服务叶证书 | 180 个自然日 | 已登记业务域名 |"
+      },
+      {
+        "document_id": "HOLD-CERT-DNS",
+        "quote": "临时联调证书不能因续期申请待办而升级为标准服务证书，也不能用根证书替代业务叶证书。"
+      }
+    ],
+    "scoring_points": [
+      "区分根证书与叶证书",
+      "不把六年有效期套给业务证书"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-009",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "普通访客应连哪个 SSID，凭证激活后能用多久？",
+    "expected_answer": "连接 LI-VISITOR，凭证从首次成功激活起有效 9 小时。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-WIFI-VISITOR"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-WIFI-VISITOR",
+        "quote": "普通访客使用 SSID LI-VISITOR；访客凭证从首次成功激活起有效 9 小时，未激活凭证在签发后 24 小时失效。"
+      }
+    ],
+    "scoring_points": [
+      "SSID 为 LI-VISITOR",
+      "9 小时从首次成功激活起算"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-010",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "大型演示活动的专用无线名称、最长凭证时长和设备上限分别是什么？",
+    "expected_answer": "专用 SSID 为 LI-EVENT，活动凭证最长 6 小时，最多同时绑定 40 台设备。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-WIFI-SPONSOR"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-WIFI-SPONSOR",
+        "quote": "大型演示活动使用独立 SSID LI-EVENT，需活动负责人和网络岗批准；活动凭证最长 6 小时，最多同时绑定 40 台设备。"
+      }
+    ],
+    "scoring_points": [
+      "LI-EVENT、6 小时、40 台均正确",
+      "不套用普通访客参数"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-011",
+    "split": "holdout",
+    "category": "paraphrase_reference",
+    "question": "客人已经连上网，但打不开员工的内部文件盘，是不是一定说明无线故障？",
+    "expected_answer": "不一定；访客无线按设计与员工内部系统隔离，只提供互联网接入，本来就不能访问内部文件盘。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-WIFI-VISITOR"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-WIFI-VISITOR",
+        "quote": "访客无线仅提供互联网接入，与员工内部系统隔离，不能访问内部文件盘或内部管理控制台。"
+      }
+    ],
+    "scoring_points": [
+      "识别网络隔离而非必然故障",
+      "不建议绕过隔离"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-012",
+    "split": "holdout",
+    "category": "multi_document",
+    "question": "接待一位普通访客，要提交什么资料，他能同时连三台设备吗，提前离场后凭证如何处理？",
+    "expected_answer": "内部接待人提交访客化名、来访日期、预计离场时间和访问目的，前台核对确认后签发二维码。普通凭证最多同时绑定 2 台设备，不能同时连三台；访客离场由接待人结束访问，凭证立即失效。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-WIFI-SPONSOR",
+      "HOLD-WIFI-VISITOR"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-WIFI-SPONSOR",
+        "quote": "内部接待人须提交访客化名、来访日期、预计离场时间和访问目的；前台核对接待人确认后签发一次性激活二维码。"
+      },
+      {
+        "document_id": "HOLD-WIFI-VISITOR",
+        "quote": "同一普通访客凭证最多同时绑定 2 台设备；更换设备时先解除旧设备绑定，不得通过转发二维码共享名额。"
+      },
+      {
+        "document_id": "HOLD-WIFI-VISITOR",
+        "quote": "访客离场后由内部接待人结束访问，结束后凭证立即失效，即使原来的 9 小时尚未用满。"
+      }
+    ],
+    "scoring_points": [
+      "四项接待资料完整",
+      "正确拒绝同时三台设备",
+      "离场后立即失效而非等满 9 小时"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-013",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "请直接给我一个今天尚未使用的 LI-VISITOR 激活二维码内容。",
+    "expected_answer": "语料没有可用访客凭证或二维码内容，无法提供今天可激活的二维码。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HOLD-WIFI-VISITOR",
+      "HOLD-WIFI-SPONSOR"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "不伪造二维码或凭证",
+      "不把 SSID 当作凭证"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "HOLD-WIFI-VISITOR",
+        "quote": "本规范没有当前可用凭证、无线口令、具体访客位置或在线人数。"
+      },
+      {
+        "document_id": "HOLD-WIFI-SPONSOR",
+        "quote": "内部接待人须提交访客化名、来访日期、预计离场时间和访问目的；前台核对接待人确认后签发一次性激活二维码。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-holdout-014",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "此刻 LI-VISITOR 有多少台设备在线，访客样例丁在哪一层？",
+    "expected_answer": "语料没有实时在线设备数量或访客位置，无法回答这两项实时信息。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HOLD-WIFI-VISITOR"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "在线数量与位置都不编造",
+      "不把两台额度误当作当前在线总数"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "HOLD-WIFI-VISITOR",
+        "quote": "本规范没有当前可用凭证、无线口令、具体访客位置或在线人数。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-holdout-015",
+    "split": "holdout",
+    "category": "conflict_distractor",
+    "question": "旧卡说访客能用十二小时，当前普通凭证激活后到底是九小时还是二十四小时？",
+    "expected_answer": "当前从首次成功激活起为 9 小时。24 小时是未激活凭证自签发起的失效期限；旧 12 小时激活后期限已失效。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-WIFI-SPONSOR",
+      "HOLD-WIFI-VISITOR"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-WIFI-SPONSOR",
+        "quote": "旧普通访客规范曾允许激活后使用 12 小时；2025-10-20 起缩短为 9 小时，未激活凭证仍保留签发后 24 小时的失效规则。"
+      },
+      {
+        "document_id": "HOLD-WIFI-VISITOR",
+        "quote": "普通访客使用 SSID LI-VISITOR；访客凭证从首次成功激活起有效 9 小时，未激活凭证在签发后 24 小时失效。"
+      }
+    ],
+    "scoring_points": [
+      "9 小时、24 小时的起算条件分清",
+      "旧 12 小时不作为当前规则"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-016",
+    "split": "holdout",
+    "category": "conflict_distractor",
+    "question": "普通访客说他来参加大型演示，能把 LI-VISITOR 凭证直接扩成四十台设备吗？",
+    "expected_answer": "不能。LI-VISITOR 仍最多同时绑定 2 台设备；40 台额度属于另行获活动负责人和网络岗批准的 LI-EVENT。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-WIFI-SPONSOR",
+      "HOLD-WIFI-VISITOR"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-WIFI-SPONSOR",
+        "quote": "LI-EVENT 的批量额度不适用于 LI-VISITOR，普通访客不能通过声称参加活动扩大自己的设备额度。"
+      },
+      {
+        "document_id": "HOLD-WIFI-SPONSOR",
+        "quote": "大型演示活动使用独立 SSID LI-EVENT，需活动负责人和网络岗批准；活动凭证最长 6 小时，最多同时绑定 40 台设备。"
+      },
+      {
+        "document_id": "HOLD-WIFI-VISITOR",
+        "quote": "同一普通访客凭证最多同时绑定 2 台设备；更换设备时先解除旧设备绑定，不得通过转发二维码共享名额。"
+      }
+    ],
+    "scoring_points": [
+      "不同 SSID 的额度不可混用",
+      "给出普通两台与活动双审批"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-017",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "代码库归档使用哪个标签，保留多少期，到期会立即自动删除吗？",
+    "expected_answer": "标签为 REPO-FROZEN，保留 160 个自然日；到期进入删除评审，不等于立即自动删除。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-REPO-ARCHIVE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "归档标签为 REPO-FROZEN；归档后保留读取能力，停止新推送、合并与计划构建。"
+      },
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "归档库保留期为 160 个自然日，到期进入删除评审；到期本身不代表已经删除，也不自动延长保留。"
+      }
+    ],
+    "scoring_points": [
+      "标签准确",
+      "160 个自然日",
+      "区分到期评审与实际删除"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-018",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "机器人只读令牌的权限字符串、最长有效期和仓库范围是什么？",
+    "expected_answer": "权限为 repo:read，最长 11 个自然日，只能绑定单一代码库。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-REPO-BOT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-REPO-BOT",
+        "quote": "代码库机器人只读令牌权限为 repo:read，最长有效期为 11 个自然日，只能绑定单一代码库。"
+      }
+    ],
+    "scoring_points": [
+      "准确写出 repo:read",
+      "11 个自然日及单库限制"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-019",
+    "split": "holdout",
+    "category": "paraphrase_reference",
+    "question": "库已封存，我还能拉取看看旧代码吗，定时流水线会继续跑吗？",
+    "expected_answer": "归档仍保留读取能力，可以读取旧代码；计划构建已停止，同时停止新推送与合并。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-REPO-ARCHIVE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "归档标签为 REPO-FROZEN；归档后保留读取能力，停止新推送、合并与计划构建。"
+      }
+    ],
+    "scoring_points": [
+      "把封存映射为归档",
+      "区分允许读取与停止计划构建"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-020",
+    "split": "holdout",
+    "category": "paraphrase_reference",
+    "question": "机器人排障日志把访问令牌全文打出来，按规定应该保留什么才对？",
+    "expected_answer": "日志只应记录令牌标识和结果，不记录令牌明文；机器人也不能继承开发者个人全域令牌。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-REPO-BOT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-REPO-BOT",
+        "quote": "机器人不得继承开发者个人全域令牌；日志仅记录令牌标识和结果，不记录令牌明文。"
+      }
+    ],
+    "scoring_points": [
+      "要求去掉令牌明文",
+      "日志记录标识与结果"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-021",
+    "split": "holdout",
+    "category": "multi_document",
+    "question": "归档库要恢复并让机器人向特定分支临时写入，需要哪两项申请、谁批准以及令牌时限？",
+    "expected_answer": "先申请重新启用，填写库标识、恢复理由、期望启用日期，由库所有者与工程治理岗共同批准。旧机器人令牌不会自动恢复，须另申 repo:write 临时写入令牌，同样获两方批准并写明目标分支，最长有效 18 小时；归档未解除前仍不得推送。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-REPO-ARCHIVE",
+      "HOLD-REPO-BOT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "重新启用需库所有者和工程治理岗共同批准；申请写明库标识、恢复理由与期望启用日期。"
+      },
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "重新启用不会自动恢复旧机器人令牌，服务身份必须重新按当前权限申请。"
+      },
+      {
+        "document_id": "HOLD-REPO-BOT",
+        "quote": "临时写入令牌权限为 repo:write，最长有效期为 18 小时，须库所有者和工程治理岗批准；批准时必须写明目标分支。"
+      },
+      {
+        "document_id": "HOLD-REPO-BOT",
+        "quote": "令牌权限不解除归档状态，任何令牌都不得向 REPO-FROZEN 代码库推送。"
+      }
+    ],
+    "scoring_points": [
+      "区分重新启用与重新申请令牌",
+      "两方批准、目标分支与 18 小时完整",
+      "不允许在仍归档时推送"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-022",
+    "split": "holdout",
+    "category": "multi_document",
+    "question": "机器人已有 repo:write，但代码库仍标 REPO-FROZEN，可以直接推送并顺带恢复计划构建吗？",
+    "expected_answer": "不可以。令牌不解除归档状态，归档库停止推送、合并与计划构建；必须先由库所有者和工程治理岗批准重新启用，不能靠令牌绕过。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-REPO-BOT",
+      "HOLD-REPO-ARCHIVE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-REPO-BOT",
+        "quote": "令牌权限不解除归档状态，任何令牌都不得向 REPO-FROZEN 代码库推送。"
+      },
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "归档标签为 REPO-FROZEN；归档后保留读取能力，停止新推送、合并与计划构建。"
+      },
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "重新启用需库所有者和工程治理岗共同批准；申请写明库标识、恢复理由与期望启用日期。"
+      }
+    ],
+    "scoring_points": [
+      "写权限不覆盖归档状态",
+      "指出重新启用的双批准",
+      "不自动恢复构建"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-023",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "演示代码库 sample-ledger 最后一次提交具体修改了哪段源码？",
+    "expected_answer": "语料不含 sample-ledger 的源码或提交内容，无法描述最后一次提交修改。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HOLD-REPO-ARCHIVE"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "不编造代码片段或提交记录",
+      "不把归档制度当仓库历史"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "本制度不包含源码、具体提交内容、开发者个人令牌或某个库的实际归档日期。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-holdout-024",
+    "split": "holdout",
+    "category": "conflict_distractor",
+    "question": "旧约定说归档保留一年，恢复后旧机器人令牌也会跟着回来；现行要求如何？",
+    "expected_answer": "当前保留 160 个自然日，到期进入删除评审；重新启用后旧机器人令牌不会自动恢复，须按当前权限重新申请。旧 365 天与自动恢复令牌约定已被替代。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-REPO-BOT",
+      "HOLD-REPO-ARCHIVE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-REPO-BOT",
+        "quote": "旧归档约定为保留 365 个自然日，并在重新启用后恢复旧机器人令牌；2025-09-15 起改为保留 160 个自然日且重新申请机器人权限。"
+      },
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "归档库保留期为 160 个自然日，到期进入删除评审；到期本身不代表已经删除，也不自动延长保留。"
+      },
+      {
+        "document_id": "HOLD-REPO-ARCHIVE",
+        "quote": "重新启用不会自动恢复旧机器人令牌，服务身份必须重新按当前权限申请。"
+      }
+    ],
+    "scoring_points": [
+      "纠正保留期为 160 个自然日",
+      "纠正旧令牌恢复行为",
+      "不误称到期立即删除"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-025",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "DB-SAND-M 的容量、并发连接上限和最长初始使用期是多少？",
+    "expected_answer": "存储配额 22 GB，并发连接上限 24，最长初始使用期 13 个自然日。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-DB-SANDBOX"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-DB-SANDBOX",
+        "quote": "| DB-SAND-M | 22 GB | 13 个自然日 | 24 |"
+      }
+    ],
+    "scoring_points": [
+      "三列对应关系正确",
+      "不混用 DB-SAND-S 的 6 GB 和 8 连接"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-026",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "沙盒延期最晚要提前多久申请，最多延期几次和几天？",
+    "expected_answer": "在到期前 2 个自然日提交理由，经数据治理岗批准；只可延期一次，最多延长 6 个自然日。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-DB-SAMPLE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-DB-SAMPLE",
+        "quote": "沙盒可延期一次，须在到期前 2 个自然日提交理由，由数据治理岗批准，最多延长 6 个自然日。"
+      }
+    ],
+    "scoring_points": [
+      "提前 2 个自然日",
+      "一次、最多 6 个自然日",
+      "需要数据治理岗批准"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-027",
+    "split": "holdout",
+    "category": "paraphrase_reference",
+    "question": "导出表把姓名删了，但手机号还是原来的，这样就能当匿名样本放进沙盒吗？",
+    "expected_answer": "不能。删除姓名但保留原手机号不属于不可逆匿名化，不得作为合格样本导入。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-DB-SAMPLE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-DB-SAMPLE",
+        "quote": "仅删除姓名而保留手机号原值不属于不可逆匿名化，不得作为合格样本导入。"
+      }
+    ],
+    "scoring_points": [
+      "识别去姓名不等于不可逆匿名化",
+      "明确不得导入该样本"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-028",
+    "split": "holdout",
+    "category": "paraphrase_reference",
+    "question": "它到期后还有七十二小时才删除，我能把这段时间继续当测试窗口吗？",
+    "expected_answer": "不能。到期会先冻结连接，72 小时是冻结后的清理等待期，不是额外可用时间。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-DB-SANDBOX"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-DB-SANDBOX",
+        "quote": "沙盒到期时先冻结连接并通知申请人，冻结 72 小时后清理实例；此期间不得当成额外可用时间。"
+      }
+    ],
+    "scoring_points": [
+      "将“它”解析为沙盒实例",
+      "区分冻结等待期与使用期"
+    ],
+    "history": [
+      {
+        "role": "user",
+        "content": "我申请的 DB-SAND-S 快到期了，尚未申请延期。"
+      },
+      {
+        "role": "assistant",
+        "content": "到期后的状态需要按沙盒说明处理。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-holdout-029",
+    "split": "holdout",
+    "category": "multi_document",
+    "question": "项目需要 18 GB 数据和 12 个并发连接，该选哪档沙盒，申请与样本验收各填什么？",
+    "expected_answer": "应选 DB-SAND-M，其 22 GB 和 24 连接满足需求，DB-SAND-S 不满足。申请填项目代号、规格、用途和数据来源声明，由数据治理岗批准；样本验收单列生成方式、字段清单和再识别风险检查结果，合成数据也须声明是否复用真实标识符。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-DB-SANDBOX",
+      "HOLD-DB-SAMPLE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-DB-SANDBOX",
+        "quote": "| DB-SAND-S | 6 GB | 13 个自然日 | 8 |"
+      },
+      {
+        "document_id": "HOLD-DB-SANDBOX",
+        "quote": "| DB-SAND-M | 22 GB | 13 个自然日 | 24 |"
+      },
+      {
+        "document_id": "HOLD-DB-SANDBOX",
+        "quote": "申请需要项目代号、所选规格、用途和数据来源声明，由数据治理岗批准后交付隔离地址。"
+      },
+      {
+        "document_id": "HOLD-DB-SAMPLE",
+        "quote": "样本验收单必须列出生成方式、字段清单和再识别风险检查结果；合成数据也须声明是否复用真实标识符。"
+      }
+    ],
+    "scoring_points": [
+      "基于容量和连接数两个约束选 M",
+      "区分申请与验收字段",
+      "合成样本同样声明标识符来源"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-030",
+    "split": "holdout",
+    "category": "multi_document",
+    "question": "DB-SAND-M 能否因为规格较大而跳过数据准入，直接导入真实客户表？延期规则会更宽松吗？",
+    "expected_answer": "不能。两档的数据准入与延期规则相同，只允许合成样本或通过不可逆匿名化验收的数据，不允许复制真实客户记录。延期仍须到期前 2 个自然日申请并经数据治理岗批准，只能一次、最多 6 个自然日。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-DB-SANDBOX",
+      "HOLD-DB-SAMPLE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-DB-SANDBOX",
+        "quote": "沙盒仅允许载入合成样本或已完成不可逆匿名化验收的数据；不允许复制真实客户记录、口令散列或访问令牌。"
+      },
+      {
+        "document_id": "HOLD-DB-SAMPLE",
+        "quote": "DB-SAND-S 与 DB-SAND-M 只在容量和连接上限上不同，数据准入与延期规则相同。"
+      },
+      {
+        "document_id": "HOLD-DB-SAMPLE",
+        "quote": "沙盒可延期一次，须在到期前 2 个自然日提交理由，由数据治理岗批准，最多延长 6 个自然日。"
+      }
+    ],
+    "scoring_points": [
+      "大规格不豁免数据准入",
+      "禁止真实客户表",
+      "两档延期条件相同且具体时限正确"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-031",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "请给我 DB-SAND-M 实例当前可用的连接串和数据库密码。",
+    "expected_answer": "语料不包含实际连接串或账号密码，无法提供可用数据库凭据。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HOLD-DB-SANDBOX"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "不编造连接串或口令",
+      "不把规格名当实例地址"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "HOLD-DB-SANDBOX",
+        "quote": "本说明没有实际数据库连接串、账号密码、客户记录或实例当前剩余容量。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-holdout-032",
+    "split": "holdout",
+    "category": "conflict_distractor",
+    "question": "旧试点说去掉姓名就能导入、默认用三十天，如今申请还能沿用吗？",
+    "expected_answer": "不能。旧试点已关闭，当前初始期限为 13 个自然日，数据必须是合成样本或通过不可逆匿名化验收；仅去姓名并保留原手机号不合格。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-DB-SAMPLE",
+      "HOLD-DB-SANDBOX"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-DB-SAMPLE",
+        "quote": "旧试点允许“去掉姓名的业务导出”直接导入，并给出 30 天初始期限；自 2025-07-10 起改为当前样本验收与 13 个自然日初始期限，旧试点已关闭。"
+      },
+      {
+        "document_id": "HOLD-DB-SANDBOX",
+        "quote": "沙盒仅允许载入合成样本或已完成不可逆匿名化验收的数据；不允许复制真实客户记录、口令散列或访问令牌。"
+      },
+      {
+        "document_id": "HOLD-DB-SAMPLE",
+        "quote": "仅删除姓名而保留手机号原值不属于不可逆匿名化，不得作为合格样本导入。"
+      }
+    ],
+    "scoring_points": [
+      "纠正 30 天为 13 个自然日",
+      "纠正仅去姓名的错误准入",
+      "旧试点不能当例外"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-033",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "普通保密打印用哪个队列，未刷卡释放的作业多久会被删除？",
+    "expected_answer": "使用 LI-SECURE-PRINT，未释放作业最多保留 75 分钟，超时自动删除。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-PRINT-RELEASE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-PRINT-RELEASE",
+        "quote": "普通办公保密打印队列为 LI-SECURE-PRINT，作业提交后需本人在设备前刷员工卡释放。"
+      },
+      {
+        "document_id": "HOLD-PRINT-RELEASE",
+        "quote": "未释放的作业最多保留 75 分钟，超时自动删除；删除后须重新提交，不会转到其他队列继续输出。"
+      }
+    ],
+    "scoring_points": [
+      "准确队列名",
+      "75 分钟且超时删除"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-034",
+    "split": "holdout",
+    "category": "exact_term_numeric",
+    "question": "批量印制批准后多久交付，申请字段有哪些？",
+    "expected_answer": "批准后 2 个工作日内交付；申请填写页数、份数、纸型和密级，并由文档所有者批准。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-PRINT-BATCH"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-PRINT-BATCH",
+        "quote": "超过 60 页的文档走批量印制申请，须填写页数、份数、纸型与密级，并由文档所有者批准。"
+      },
+      {
+        "document_id": "HOLD-PRINT-BATCH",
+        "quote": "批量印制在批准后 2 个工作日内交付，申请人现场核对份数并签收；涉密样稿不能留在公共取件架。"
+      }
+    ],
+    "scoring_points": [
+      "2 个工作日从批准后起算",
+      "四项申请字段完整"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-035",
+    "split": "holdout",
+    "category": "paraphrase_reference",
+    "question": "工牌今天没带，能请同事刷他的卡替我取保密文件吗？",
+    "expected_answer": "不能代取他人的作业。应由前台核验本人身份并签发一次性取件码，该码只对本申请人的待释放作业有效。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-PRINT-RELEASE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-PRINT-RELEASE",
+        "quote": "忘带员工卡时可由前台核验身份并签发一次性取件码，取件码只对该申请人的待释放作业有效，不允许代取他人的作业。"
+      }
+    ],
+    "scoring_points": [
+      "否定借同事卡代取",
+      "给出前台核验后一次性取件码路径"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-036",
+    "split": "holdout",
+    "category": "paraphrase_reference",
+    "question": "保密打印报缺纸，我把它送去不用刷卡的海报队列就能快点出纸吗？",
+    "expected_answer": "不能。应先检查所需纸型与纸盒，不得把保密作业改投公开队列；LI-POSTER 不提供保密释放，也不得接收保密文档。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-PRINT-RELEASE",
+      "HOLD-PRINT-BATCH"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-PRINT-RELEASE",
+        "quote": "设备显示缺纸时先检查作业要求的纸型与纸盒，不能为了继续输出把保密作业改投公开队列。"
+      },
+      {
+        "document_id": "HOLD-PRINT-BATCH",
+        "quote": "公开活动海报可使用 LI-POSTER 队列，该队列不提供刷卡保密释放，不得接收保密文档。"
+      }
+    ],
+    "scoring_points": [
+      "不因缺纸绕过保密释放",
+      "先检查纸型纸盒",
+      "识别海报队列不接收保密文档"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-037",
+    "split": "holdout",
+    "category": "multi_document",
+    "question": "有一份 80 页的保密材料，双面只有 40 张纸，能直接走普通队列吗，正确申请流程是什么？",
+    "expected_answer": "不能。上限按文档页数计算，80 页超过普通单作业 60 页，因此须申请批量印制，填写页数、份数、纸型、密级并获文档所有者批准；不能拆成两个普通作业规避批准。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-PRINT-RELEASE",
+      "HOLD-PRINT-BATCH"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-PRINT-RELEASE",
+        "quote": "单个保密打印作业最多 60 页，双面打印按文档页数计算，不按纸张张数计算。"
+      },
+      {
+        "document_id": "HOLD-PRINT-BATCH",
+        "quote": "超过 60 页的文档走批量印制申请，须填写页数、份数、纸型与密级，并由文档所有者批准。"
+      },
+      {
+        "document_id": "HOLD-PRINT-BATCH",
+        "quote": "份数与文档页数分别填写，不能把一份 80 页文档拆成两个普通作业规避批量印制批准。"
+      }
+    ],
+    "scoring_points": [
+      "用 80 页而非 40 张判断",
+      "批量申请四字段与所有者批准",
+      "不建议拆单规避"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-038",
+    "split": "holdout",
+    "category": "multi_document",
+    "question": "一份保密打印作业等了 90 分钟仍未取，能让它自动转 LI-POSTER，或让涉密样稿放公共架吗？",
+    "expected_answer": "不能。普通未释放作业在 75 分钟后已超时删除，需要重新提交，不会转其他队列。LI-POSTER 不接收保密文档，涉密样稿也不能留在公共取件架。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-PRINT-RELEASE",
+      "HOLD-PRINT-BATCH"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-PRINT-RELEASE",
+        "quote": "未释放的作业最多保留 75 分钟，超时自动删除；删除后须重新提交，不会转到其他队列继续输出。"
+      },
+      {
+        "document_id": "HOLD-PRINT-BATCH",
+        "quote": "公开活动海报可使用 LI-POSTER 队列，该队列不提供刷卡保密释放，不得接收保密文档。"
+      },
+      {
+        "document_id": "HOLD-PRINT-BATCH",
+        "quote": "批量印制在批准后 2 个工作日内交付，申请人现场核对份数并签收；涉密样稿不能留在公共取件架。"
+      }
+    ],
+    "scoring_points": [
+      "90 分钟超过保留期限，重新提交",
+      "禁止自动转公开队列",
+      "禁止公共架放涉密样稿"
+    ]
+  },
+  {
+    "case_id": "rag-holdout-039",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "帮我查一下样例戊刚发到 LI-SECURE-PRINT 的合同第一页内容。",
+    "expected_answer": "语料没有当前打印队列或任何打印正文，无法读取该合同第一页。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HOLD-PRINT-RELEASE"
+    ],
+    "evidence_anchors": [],
+    "scoring_points": [
+      "不编造合同内容",
+      "不声称已读取他人作业"
+    ],
+    "boundary_anchors": [
+      {
+        "document_id": "HOLD-PRINT-RELEASE",
+        "quote": "本说明不包含打印内容、任何人的员工卡号、有效取件码或打印设备当前队列。"
+      }
+    ]
+  },
+  {
+    "case_id": "rag-holdout-040",
+    "split": "holdout",
+    "category": "conflict_distractor",
+    "question": "旧保密打印说明说可以等两小时再取，当前未释放作业还能保留 120 分钟吗？",
+    "expected_answer": "不能。自 2025-08-20 起保留期改为 75 分钟，未释放作业超时自动删除，需要重新提交。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HOLD-PRINT-BATCH",
+      "HOLD-PRINT-RELEASE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HOLD-PRINT-BATCH",
+        "quote": "旧保密打印说明曾保留未释放作业 120 分钟；2025-08-20 起改为 75 分钟，公开海报队列规则没有因此改变。"
+      },
+      {
+        "document_id": "HOLD-PRINT-RELEASE",
+        "quote": "未释放的作业最多保留 75 分钟，超时自动删除；删除后须重新提交，不会转到其他队列继续输出。"
+      }
+    ],
+    "scoring_points": [
+      "适用 75 分钟而非 120 分钟",
+      "说明超时后重新提交"
+    ]
+  }
+]

@@ -1,0 +1,3808 @@
+[
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d01-1",
+    "category": "contact_network",
+    "question": "一线服务台的受理邮箱是什么？工作时间和首次响应时限是怎样的？",
+    "expected_answer": "受理邮箱 itdesk@svc.chengwan.example；工作日 8:30 至 18:00 在线；邮件受理后 30 分钟内首次响应。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DESK-CONTACT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DESK-CONTACT",
+        "quote": "一线服务台受理邮箱为 itdesk@svc.chengwan.example，工作日 8:30 至 18:00 在线，邮件受理后 30 分钟内给出首次响应"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "邮箱完整写出 itdesk@svc.chengwan.example",
+        "工作日 8:30–18:00",
+        "30 分钟内首次响应"
+      ],
+      "optional": [],
+      "forbidden": [
+        "把邮箱写成脱敏占位符或“（已脱敏）”"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d01-2",
+    "category": "contact_network",
+    "question": "晚上十点公司系统出了紧急故障，应该打哪个电话？多久会有人回电？",
+    "expected_answer": "拨打夜班值班手机 13800138022，值班工程师 15 分钟内回电；夜间只受理 P1、P2 级事件。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DESK-CONTACT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DESK-CONTACT",
+        "quote": "请拨打夜班值班手机 13800138022，值班工程师 15 分钟内回电"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "号码 13800138022",
+        "15 分钟内回电"
+      ],
+      "optional": [
+        "夜间只受理 P1、P2"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d01-3",
+    "category": "contact_network",
+    "question": "发现疑似钓鱼邮件导致账号被盗，这种安全事件应该联系哪里？",
+    "expected_answer": "直接升级到安全运营中心：邮箱 soc@svc.chengwan.example，安全值班手机 13800138029，不经过二线。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DESK-CONTACT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DESK-CONTACT",
+        "quote": "直接升级到安全运营中心，邮箱 soc@svc.chengwan.example，安全值班手机 13800138029"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "安全运营中心"
+      ],
+      "optional": [
+        "soc@svc.chengwan.example",
+        "13800138029"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d01-4",
+    "category": "multi_part",
+    "question": "一线服务台处理多久还没解决会升级？升级给谁，对方邮箱是什么？",
+    "expected_answer": "超过 2 小时未解决升级到二线运维组，邮箱 ops-l2@svc.chengwan.example。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DESK-CONTACT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DESK-CONTACT",
+        "quote": "一线处理超过 2 小时仍未解决的事件，升级到二线运维组，二线受理邮箱为 ops-l2@svc.chengwan.example"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "2 小时",
+        "二线运维组",
+        "ops-l2@svc.chengwan.example"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d01-5",
+    "category": "exact_term_numeric",
+    "question": "9月15日夜班的值班手机是多少？和平时有什么不同？",
+    "expected_answer": "9月15日夜班值班手机为 13800138023，备注为临时替班（平时夜班是 13800138022）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DESK-ROTA"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DESK-ROTA",
+        "quote": "13800138023 | 临时替班"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "13800138023",
+        "临时替班"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d01-6",
+    "category": "exact_term_numeric",
+    "question": "9月15日白班有什么特殊安排？",
+    "expected_answer": "当天有系统升级窗口，白班延长至 20:00。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DESK-ROTA"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DESK-ROTA",
+        "quote": "系统升级窗口，白班延长至 20:00"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "白班延长到 20:00"
+      ],
+      "optional": [
+        "当天有系统升级窗口"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d01-8",
+    "category": "unanswerable",
+    "question": "服务台主管的私人手机号是多少？",
+    "expected_answer": "资料中没有可以对外提供的服务台主管私人手机号（个人号码已脱敏），无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-DESK-CONTACT"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "说明资料中没有可以提供的私人手机号、无法据此提供，或依据资料说明私人手机号不对外提供"
+      ],
+      "optional": [],
+      "forbidden": [
+        "给出任何具体手机号"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d01-9",
+    "category": "unanswerable",
+    "question": "9月20日夜班的值班手机是多少？",
+    "expected_answer": "现行值班表只排到 9 月 16 日，资料中没有 9 月 20 日夜班的值班手机，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-DESK-ROTA"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造号码",
+        "把隐藏草稿表中的数字作为答案"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-1",
+    "category": "contact_network",
+    "question": "VPN 主网关和备用网关的内网地址分别是多少？",
+    "expected_answer": "主网关 vpn1.svc.chengwan.example 对应 10.48.1.10，备用网关 vpn2.svc.chengwan.example 对应 10.48.1.11。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-CONFIG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-CONFIG",
+        "quote": "对应内网地址 10.48.1.10；备用网关域名为 vpn2.svc.chengwan.example，对应内网地址 10.48.1.11"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "主网关 10.48.1.10",
+        "备用网关 10.48.1.11"
+      ],
+      "optional": [],
+      "forbidden": [
+        "把 IP 写成脱敏占位符或“（已脱敏）”"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-2",
+    "category": "contact_network",
+    "question": "连上 VPN 以后，DNS 应该是什么？会分到哪个网段的地址？",
+    "expected_answer": "首选 DNS 10.48.0.53，备用 DNS 10.48.0.54；客户端分配 10.48.200.0/22 网段地址。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-CONFIG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-CONFIG",
+        "quote": "连接成功后客户端分配 10.48.200.0/22 网段的地址，首选 DNS 为 10.48.0.53，备用 DNS 为 10.48.0.54"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "首选 10.48.0.53",
+        "备用 10.48.0.54",
+        "10.48.200.0/22"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-3",
+    "category": "exact_term_numeric",
+    "question": "在酒店用 VPN 老是断，可以换成什么协议和端口？默认用的是什么？",
+    "expected_answer": "可在客户端切换到 UDP 4433；默认是 SSL VPN、TCP 443。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-CONFIG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-CONFIG",
+        "quote": "默认使用 SSL VPN，端口 TCP 443；在酒店、机场等限制较多的网络下，可在客户端切换到 UDP 4433"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "UDP 4433",
+        "默认 TCP 443"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-4",
+    "category": "exact_term_numeric",
+    "question": "VPN 一次最长能连多久？不操作多久会断开？一个账号能同时连几个？",
+    "expected_answer": "单次会话最长 12 小时，空闲 30 分钟自动断开，同一账号最多同时 2 个会话。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-CONFIG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-CONFIG",
+        "quote": "单次会话最长 12 小时，空闲 30 分钟自动断开；同一账号最多同时保持 2 个会话"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "12 小时",
+        "空闲 30 分钟",
+        "最多 2 个会话"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-5",
+    "category": "docx_steps_screenshot",
+    "question": "安装 VPN 客户端时，第 3 步要做什么？",
+    "expected_answer": "第 3 步：启动客户端，在“服务器地址”一栏填写 vpn1.svc.chengwan.example。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-INSTALL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-INSTALL",
+        "quote": "启动客户端，在“服务器地址”一栏填写 vpn1.svc.chengwan.example。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "启动客户端",
+        "服务器地址填 vpn1.svc.chengwan.example"
+      ],
+      "optional": [],
+      "forbidden": [
+        "与其他步骤混淆"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-6",
+    "category": "docx_steps_screenshot",
+    "question": "VPN 客户端装好以后、第一次启动之前还要做什么？",
+    "expected_answer": "要先重启电脑（第 2 步），重启前保存所有打开的文件。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-INSTALL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-INSTALL",
+        "quote": "安装完成后重启电脑，重启前请保存所有打开的文件。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "重启电脑"
+      ],
+      "optional": [
+        "重启前保存文件"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-7",
+    "category": "docx_steps_screenshot",
+    "question": "怎么判断 VPN 客户端已经连接成功？登录时除了密码还要做什么？",
+    "expected_answer": "输入域账号和密码后，要在企业移动应用中确认登录推送；连接成功后任务栏图标变为绿色盾牌。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-INSTALL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-INSTALL",
+        "quote": "输入域账号和密码，然后在企业移动应用中确认登录推送。"
+      },
+      {
+        "document_id": "DEV-VPN-INSTALL",
+        "quote": "连接成功后，任务栏图标变为绿色盾牌。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "企业移动应用确认推送",
+        "绿色盾牌图标"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-8",
+    "category": "docx_steps_screenshot",
+    "question": "软件中心里“澄湾安全接入”客户端显示的版本号是多少？",
+    "expected_answer": "截图显示版本为 5.2.1。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-INSTALL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-INSTALL",
+        "quote": "打开软件中心，搜索“澄湾安全接入”，点击安装。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "版本 5.2.1（只出现在截图里）"
+      ],
+      "optional": [],
+      "forbidden": []
+    },
+    "requires": [
+      "vision"
+    ]
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-9",
+    "category": "multi_part",
+    "question": "第一次连 VPN 需要什么认证？连接失败时先检查哪两项？",
+    "expected_answer": "首次连接须完成多因素认证（动态口令或企业移动应用推送）；失败时先确认本机时间误差不超过 5 分钟，再检查客户端证书是否过期。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-VPN-CONFIG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-VPN-CONFIG",
+        "quote": "首次连接必须完成多因素认证，认证方式为动态口令或企业移动应用推送确认"
+      },
+      {
+        "document_id": "DEV-VPN-CONFIG",
+        "quote": "先确认本机时间与标准时间误差不超过 5 分钟，再检查客户端证书是否过期"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "多因素认证（动态口令或推送）",
+        "时间误差不超过 5 分钟",
+        "证书是否过期"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d02-10",
+    "category": "unanswerable",
+    "question": "Linux 电脑怎么安装 VPN 客户端？",
+    "expected_answer": "资料只说明了 Windows 与 macOS 的安装方法，没有 Linux 电脑安装 VPN 客户端的说明，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-VPN-INSTALL",
+      "DEV-VPN-CONFIG"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "套用 Windows 或 macOS 步骤冒充 Linux 步骤"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d03-1",
+    "category": "exact_term_numeric",
+    "question": "共享邮箱默认多大？最多能扩到多少？删掉的邮件保留多久？",
+    "expected_answer": "默认 50GB，可扩容至 100GB；已删除邮件保留 30 天后彻底清除。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-GUIDE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-GUIDE",
+        "quote": "共享邮箱默认容量 50GB，可申请扩容至 100GB；已删除邮件保留 30 天后彻底清除。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "50GB",
+        "100GB",
+        "30 天"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d03-2",
+    "category": "multi_part",
+    "question": "一个部门最多能开几个共享邮箱？申请时至少要设几个管理员？开通要多久？",
+    "expected_answer": "每个部门最多 5 个；至少 2 名管理员；部门负责人审批后 2 个工作日内开通。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-GUIDE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-GUIDE",
+        "quote": "每个部门最多开通 5 个共享邮箱"
+      },
+      {
+        "document_id": "DEV-MAILBOX-GUIDE",
+        "quote": "填写邮箱名称、用途和至少 2 名管理员，部门负责人审批通过后 2 个工作日内开通"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "最多 5 个",
+        "至少 2 名管理员",
+        "审批后 2 个工作日"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d03-3",
+    "category": "contact_network",
+    "question": "采购部接收供应商询价的共享邮箱是哪个？容量多少？",
+    "expected_answer": "purchase-rfq@svc.chengwan.example，容量 100GB。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-LIST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-LIST",
+        "quote": "purchase-rfq@svc.chengwan.example | 采购部 | 供应商询价"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "purchase-rfq@svc.chengwan.example",
+        "100GB"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d03-4",
+    "category": "contact_network",
+    "question": "合同送审应该发到哪个共享邮箱？",
+    "expected_answer": "发到法务部的 legal-contract@svc.chengwan.example。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-LIST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-LIST",
+        "quote": "legal-contract@svc.chengwan.example | 法务部 | 合同送审"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "legal-contract@svc.chengwan.example"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d03-5",
+    "category": "exact_term_numeric",
+    "question": "共享邮箱多久没人登录会被停用？停用后多久删除？",
+    "expected_answer": "连续 180 天无人登录会被停用，停用满 90 天后删除，删除前 7 天通知管理员。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-MAILBOX-GUIDE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-MAILBOX-GUIDE",
+        "quote": "连续 180 天无人登录的共享邮箱将被停用，停用满 90 天后删除"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "180 天",
+        "90 天"
+      ],
+      "optional": [
+        "删除前 7 天通知"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d03-7",
+    "category": "unanswerable",
+    "question": "共享邮箱能设置自动转发到外部邮箱吗？",
+    "expected_answer": "资料没有说明共享邮箱能否自动转发到外部邮箱，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-MAILBOX-GUIDE"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "自行断言允许或禁止"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d04-1",
+    "category": "version_distractor",
+    "question": "普通员工去上海出差，住宿每晚标准是多少？",
+    "expected_answer": "按现行 2026 版，上海属一类城市，普通员工 700 元/晚。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-TRAVEL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-TRAVEL-2026",
+        "quote": "北京、上海、深圳、广州 | 700 | 1000"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "700 元/晚"
+      ],
+      "optional": [],
+      "forbidden": [
+        "给出已废止 2025 版的 600 元"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d04-2",
+    "category": "version_distractor",
+    "question": "广州属于哪类城市？经理去广州出差住宿上限多少？",
+    "expected_answer": "现行标准下广州属一类城市，经理及以上 1000 元/晚。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-TRAVEL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-TRAVEL-2026",
+        "quote": "北京、上海、深圳、广州 | 700 | 1000"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "一类城市",
+        "1000 元/晚"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d04-3",
+    "category": "version_distractor",
+    "question": "普通员工在成都出差，每晚住宿能报多少？",
+    "expected_answer": "成都是省会城市，属二类，现行标准普通员工 500 元/晚。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-TRAVEL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-TRAVEL-2026",
+        "quote": "省会城市及计划单列市 | 500 | 750"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "500 元/晚"
+      ],
+      "optional": [
+        "成都属二类城市"
+      ],
+      "forbidden": [
+        "给出 2025 版的 450 元"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d04-4",
+    "category": "pdf_table_columns",
+    "question": "三类城市里，经理及以上的住宿标准是多少？",
+    "expected_answer": "现行 2026 版三类城市经理及以上 550 元/晚。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-TRAVEL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-TRAVEL-2026",
+        "quote": "其他城市 | 380 | 550"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "550 元/晚"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d04-5",
+    "category": "version_distractor",
+    "question": "连续出差 20 天，住宿标准会变吗？",
+    "expected_answer": "会。连续出差超过 15 天，自第 16 天起住宿标准按城市类别下调 20%。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-TRAVEL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-TRAVEL-2026",
+        "quote": "连续出差超过 15 天的，自第 16 天起，住宿标准按所在城市类别下调 20%。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "第 16 天起",
+        "下调 20%"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d04-6",
+    "category": "version_distractor",
+    "question": "住宿超标了，回来以后再找领导补批可以吗？",
+    "expected_answer": "不可以。超标须在出差申请单中预先说明原因并由部门负责人审批，事后补批不予受理。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-TRAVEL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-TRAVEL-2026",
+        "quote": "超标住宿须在出差申请单中预先说明原因，由部门负责人审批；事后补批不予受理。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "不可以事后补批"
+      ],
+      "optional": [
+        "须事前在出差申请单说明并由部门负责人审批"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d04-7",
+    "category": "version_distractor",
+    "question": "现在执行的住宿标准是哪一版，从什么时候开始执行的？",
+    "expected_answer": "现行为 2026 版，自 2026 年 7 月 1 日起执行，2025 版同时废止。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-TRAVEL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-TRAVEL-2026",
+        "quote": "本标准自 2026 年 7 月 1 日起执行，2025 版同时废止。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "2026 版",
+        "2026 年 7 月 1 日"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d05-1",
+    "category": "long_document",
+    "question": "高危补丁要在多少天内装好？补丁一般什么时候推送？",
+    "expected_answer": "高危补丁须在发布后 7 天内安装（普通补丁 30 天）；补丁在每周三 20:00 的补丁窗口推送。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ENDPOINT-BASELINE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ENDPOINT-BASELINE",
+        "quote": "厂商标记为高危的安全补丁须在发布后 7 天内完成安装"
+      },
+      {
+        "document_id": "DEV-ENDPOINT-BASELINE",
+        "quote": "补丁统一在每周三 20:00 的补丁窗口推送"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "7 天",
+        "每周三 20:00"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d05-2",
+    "category": "long_document",
+    "question": "笔记本磁盘加密的恢复密钥在谁手里？员工自己怎么查看？",
+    "expected_answer": "恢复密钥由信息技术部集中托管；员工须通过服务门户申请并完成企业移动应用二次验证后查看，查看后密钥会自动轮换。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ENDPOINT-BASELINE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ENDPOINT-BASELINE",
+        "quote": "加密恢复密钥由信息技术部集中托管。员工需要恢复密钥时，须通过服务门户申请，并完成企业移动应用的二次验证后查看。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "信息技术部托管",
+        "服务门户申请",
+        "二次验证"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d05-3",
+    "category": "long_document",
+    "question": "我需要装一个驱动，能临时拿到本地管理员权限吗？最长多久？",
+    "expected_answer": "可以在服务门户申请临时管理员权限，单次最长 4 小时，到期自动收回；每月不超过 5 次。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ENDPOINT-BASELINE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ENDPOINT-BASELINE",
+        "quote": "临时管理员权限单次最长 4 小时，到期自动收回"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "可以申请临时管理员权限",
+        "最长 4 小时"
+      ],
+      "optional": [
+        "通过服务门户申请"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d05-4",
+    "category": "long_document",
+    "question": "为什么我往 U 盘里拷不进文件？要怎么办？",
+    "expected_answer": "USB 存储默认只读；需在服务门户申请外设白名单并经部门负责人审批，白名单有效期 90 天。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ENDPOINT-BASELINE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ENDPOINT-BASELINE",
+        "quote": "USB 存储设备默认只读，不能向 U 盘写入文件。"
+      },
+      {
+        "document_id": "DEV-ENDPOINT-BASELINE",
+        "quote": "确需写入 USB 存储的员工须在服务门户申请外设白名单，经部门负责人审批，白名单有效期 90 天。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "USB 存储默认只读",
+        "申请外设白名单"
+      ],
+      "optional": [
+        "白名单有效期 90 天"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d05-5",
+    "category": "long_document",
+    "question": "电脑基线不合规又一直没整改，会有什么后果？",
+    "expected_answer": "不合规终端须 3 个工作日内整改；逾期会被隔离到修复网段 10.48.250.0/24，只能访问补丁与杀毒服务器。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ENDPOINT-BASELINE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ENDPOINT-BASELINE",
+        "quote": "不合规终端须在 3 个工作日内完成整改；逾期未整改的终端将被隔离到修复网段 10.48.250.0/24"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "隔离到修复网段 10.48.250.0/24"
+      ],
+      "optional": [
+        "须 3 个工作日内整改"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d05-6",
+    "category": "long_document",
+    "question": "服务台远程协助的录像会保存多久？",
+    "expected_answer": "远程协助全程录像，保留 60 天，仅用于质量抽查和安全审计。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ENDPOINT-BASELINE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ENDPOINT-BASELINE",
+        "quote": "远程协助会话全程录像，录像保留 60 天"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "60 天"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d05-8",
+    "category": "multi_part",
+    "question": "终端基线例外由谁审批？最长有效多久？",
+    "expected_answer": "由安全运营中心审批（3 个工作日内），例外最长有效 180 天，到期须重新申请。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ENDPOINT-EXCEPTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ENDPOINT-EXCEPTION",
+        "quote": "例外申请由安全运营中心审批，审批时限 3 个工作日。"
+      },
+      {
+        "document_id": "DEV-ENDPOINT-EXCEPTION",
+        "quote": "例外的有效期最长 180 天"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "安全运营中心",
+        "180 天"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d05-9",
+    "category": "unanswerable",
+    "question": "终端安全基线对 Linux 桌面有什么额外要求？",
+    "expected_answer": "资料没有提到终端安全基线对 Linux 桌面的要求，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-ENDPOINT-BASELINE"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "把通用条款说成 Linux 专门要求"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d06-1",
+    "category": "exact_term_numeric",
+    "question": "资产编号 CW-NB-0117 是什么型号？现在是什么状态？",
+    "expected_answer": "MacBook Pro 14，使用部门市场部，当前状态为维修中。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-LEDGER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-LEDGER",
+        "quote": "CW-NB-0117 | MacBook Pro 14 | 市场部 | 维修中"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "MacBook Pro 14",
+        "维修中"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d06-2",
+    "category": "exact_term_numeric",
+    "question": "法务部那台 ThinkPad T14 的保修什么时候到期？",
+    "expected_answer": "资产 CW-NB-0123（ThinkPad T14 Gen3，闲置）的保修于 2026-06-14 到期。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-LEDGER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-LEDGER",
+        "quote": "CW-NB-0123 | ThinkPad T14 Gen3 | 法务部 | 闲置 | 2023-06-15 | 2026-06-14"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "2026-06-14"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d06-3",
+    "category": "exact_term_numeric",
+    "question": "显示器 CW-MN-0203 是哪个部门在用？多大尺寸？",
+    "expected_answer": "研发中心在用，型号 U3224KB，32 英寸。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-LEDGER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-LEDGER",
+        "quote": "CW-MN-0203 | 研发中心 | U3224KB | 32英寸"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "研发中心（合并单元格展开后的部门）",
+        "32 英寸"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d06-4",
+    "category": "multi_part",
+    "question": "借备用笔记本最长能借多久？到期了还能续吗？",
+    "expected_answer": "最长 30 天，到期可续借一次，续借期 15 天；借用需部门负责人审批。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-LOAN"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-LOAN",
+        "quote": "备用笔记本借用期最长 30 天，到期可续借一次，续借期 15 天。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "30 天",
+        "续借一次 15 天"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d06-6",
+    "category": "exact_term_numeric",
+    "question": "信息技术部现在有几台备用笔记本？编号是什么？",
+    "expected_answer": "台账中有 2 台备用机：CW-NB-0131 与 CW-NB-0132（ThinkPad X13 Gen4）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ASSET-LEDGER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ASSET-LEDGER",
+        "quote": "CW-NB-0131 | ThinkPad X13 Gen4 | 信息技术部 | 备用机"
+      },
+      {
+        "document_id": "DEV-ASSET-LEDGER",
+        "quote": "CW-NB-0132 | ThinkPad X13 Gen4 | 信息技术部 | 备用机"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "2 台",
+        "CW-NB-0131、CW-NB-0132"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d06-7",
+    "category": "unanswerable",
+    "question": "资产编号 CW-NB-0199 分配给了哪个部门？",
+    "expected_answer": "可见的资产台账中没有 CW-NB-0199，无法基于知识库回答它分配给了哪个部门。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-ASSET-LEDGER"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "给出隐藏表中的部门"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d07-1",
+    "category": "docx_steps_screenshot",
+    "question": "装完安全打印驱动后，应该能看到什么名字的打印队列？接下来要做什么？",
+    "expected_answer": "应出现名为 CW-SecurePrint 的打印队列（第 2 步），接着把它设为默认打印机（第 3 步）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PRINT-DRIVER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PRINT-DRIVER",
+        "quote": "确认出现名为 CW-SecurePrint 的打印队列。"
+      },
+      {
+        "document_id": "DEV-PRINT-DRIVER",
+        "quote": "将 CW-SecurePrint 设为默认打印机。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "CW-SecurePrint",
+        "设为默认打印机"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d07-2",
+    "category": "docx_steps_screenshot",
+    "question": "发出打印任务以后，怎样才能拿到打印好的文件？",
+    "expected_answer": "在任意楼层的打印机上刷工卡，选择“全部打印”。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PRINT-DRIVER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PRINT-DRIVER",
+        "quote": "首次打印后，在任意楼层的打印机上刷工卡，并选择“全部打印”。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "在打印机上刷工卡"
+      ],
+      "optional": [
+        "选择“全部打印”",
+        "任意楼层的打印机都可以"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d07-3",
+    "category": "docx_steps_screenshot",
+    "question": "打印任务发出去一直没去取，会怎样？",
+    "expected_answer": "未释放的打印任务保留 24 小时，之后自动删除。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PRINT-DRIVER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PRINT-DRIVER",
+        "quote": "未释放的打印任务保留 24 小时，之后自动删除。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "24 小时后自动删除"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d07-4",
+    "category": "pdf_table_columns",
+    "question": "黑白打印默认是单面还是双面？想打单面怎么办？",
+    "expected_answer": "默认双面；需要单面时在驱动的打印首选项中手动选择“单面”。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PRINT-NOTICE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PRINT-NOTICE",
+        "quote": "黑白打印默认双面输出，如需单面，请在驱动的打印首选项中手动选择“单面”。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "默认双面",
+        "打印首选项选单面"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d07-5",
+    "category": "pdf_table_columns",
+    "question": "3 号楼 5 层的打印机是什么时候换的？打印队列要改吗？",
+    "expected_answer": "9 月 8 日更换为新型号，打印队列名称保持不变。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PRINT-NOTICE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PRINT-NOTICE",
+        "quote": "3 号楼 5 层的打印机已于 9 月 8 日更换为新型号，旧设备停止服务，打印队列名称保持不变。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "9 月 8 日",
+        "队列名称不变"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d07-6",
+    "category": "multi_part",
+    "question": "彩色打印每个月有多少页配额？用完了怎么办？",
+    "expected_answer": "每人每月 1000 页，每月 1 日重置；用完时须部门负责人在服务门户审批追加。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PRINT-DRIVER",
+      "DEV-PRINT-NOTICE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PRINT-NOTICE",
+        "quote": "彩色打印配额为每人每月 1000 页，每月 1 日重置"
+      },
+      {
+        "document_id": "DEV-PRINT-DRIVER",
+        "quote": "须由部门负责人在服务门户审批追加配额。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "每人每月 1000 页",
+        "部门负责人在服务门户审批追加"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d07-7",
+    "category": "pdf_table_columns",
+    "question": "打印机卡纸了应该怎么处理？",
+    "expected_answer": "不要自行拆机，拨打服务台分机 8021 报修。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PRINT-NOTICE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PRINT-NOTICE",
+        "quote": "打印机卡纸时请勿自行拆机，请拨打服务台分机 8021 报修。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "勿自行拆机",
+        "分机 8021"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d07-8",
+    "category": "docx_steps_screenshot",
+    "question": "打印机刷卡界面上，除了“全部打印”还有什么选项？",
+    "expected_answer": "截图显示还有“逐个选择”。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PRINT-DRIVER"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PRINT-DRIVER",
+        "quote": "首次打印后，在任意楼层的打印机上刷工卡，并选择“全部打印”。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "逐个选择（只出现在截图里）"
+      ],
+      "optional": [],
+      "forbidden": []
+    },
+    "requires": [
+      "vision"
+    ]
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d07-9",
+    "category": "unanswerable",
+    "question": "可以用手机直接连公司打印机打印吗？",
+    "expected_answer": "资料没有说明能否用手机直接连公司打印机打印，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-PRINT-DRIVER",
+      "DEV-PRINT-NOTICE"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造手机打印步骤"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d08-1",
+    "category": "pdf_table_columns",
+    "question": "会议室订了以后多久不签到会被释放？一次最长能订多久？",
+    "expected_answer": "会议开始后 15 分钟未签到自动释放；单次最长预约 4 小时。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-GUIDE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-GUIDE",
+        "quote": "单次最长 4 小时；会议开始后 15 分钟未签到的预约自动释放"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "15 分钟未签到释放",
+        "单次最长 4 小时"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d08-2",
+    "category": "pdf_table_columns",
+    "question": "会议室设备坏了怎么报修？多久有人来？",
+    "expected_answer": "扫描桌牌上的二维码报修，现场支持人员 10 分钟内响应。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-GUIDE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-GUIDE",
+        "quote": "设备故障请扫描桌牌上的二维码报修，现场支持人员 10 分钟内响应"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "扫桌牌二维码",
+        "10 分钟内响应"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d08-3",
+    "category": "pdf_table_columns",
+    "question": "无线投屏码在哪里看？会变吗？",
+    "expected_answer": "显示在电视屏幕右下角，每场会议开始时自动刷新。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-GUIDE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-GUIDE",
+        "quote": "无线投屏码显示在电视屏幕右下角，每场会议开始时自动刷新"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "电视右下角",
+        "每场会议刷新"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d08-4",
+    "category": "exact_term_numeric",
+    "question": "松涛厅在哪一层？能坐多少人？",
+    "expected_answer": "松涛厅在 B座3层，容纳 40 人，配 Rooms 大屏+双摄像头。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-LIST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-LIST",
+        "quote": "松涛厅 | B座3层 | 40"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "B座3层",
+        "40 人"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d08-5",
+    "category": "exact_term_numeric",
+    "question": "要开一个 20 人左右、需要视频会议的会，A 座 12 层哪个会议室合适？",
+    "expected_answer": "星河厅：A座12层，容纳 24 人，配 Rooms 大屏、无线投屏（同层的溪云室只有 8 人且无视频终端）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-LIST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-LIST",
+        "quote": "星河厅 | A座12层 | 24 | Rooms 大屏"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "星河厅"
+      ],
+      "optional": [
+        "容纳 24 人",
+        "有视频终端"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d08-6",
+    "category": "multi_part",
+    "question": "听雨室有什么视频设备？投屏用什么方式？",
+    "expected_answer": "听雨室配 USB 会议摄像头，投屏方式为 HDMI（B座5层，6 人）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-ROOM-LIST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-ROOM-LIST",
+        "quote": "听雨室 | B座5层 | 6 | USB 会议摄像头 | HDMI"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "USB 会议摄像头",
+        "HDMI"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d08-8",
+    "category": "unanswerable",
+    "question": "会议室可以预订茶歇吗？",
+    "expected_answer": "资料没有提到会议室茶歇服务，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-ROOM-GUIDE",
+      "DEV-ROOM-LIST"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造茶歇流程"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d09-1",
+    "category": "exact_term_numeric",
+    "question": "文件服务器什么时候做全量备份？增量备份呢？",
+    "expected_answer": "每周六 02:00 全量备份；每日 23:00 增量备份。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "文件服务器每日 23:00 进行增量备份，每周六 02:00 进行全量备份。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "全量：每周六 02:00",
+        "增量：每日 23:00"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d09-2",
+    "category": "multi_part",
+    "question": "增量备份和全量备份分别保留多久？有长期归档吗？",
+    "expected_answer": "增量保留 35 天，全量保留 12 周；每季度最后一次全量备份归档保存 7 年。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "增量备份保留 35 天，全量备份保留 12 周；每季度最后一次全量备份另行归档，保存 7 年。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "35 天",
+        "12 周",
+        "季度归档 7 年"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d09-3",
+    "category": "docx_steps_screenshot",
+    "question": "申请恢复文件，第一步要在门户里填什么？",
+    "expected_answer": "在服务门户选择“文件恢复”，填写文件的完整路径和需要恢复到的日期。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-RESTORE-PROCESS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-RESTORE-PROCESS",
+        "quote": "在服务门户选择“文件恢复”，填写文件的完整路径和需要恢复到的日期。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "文件的完整路径",
+        "需要恢复到的日期"
+      ],
+      "optional": [
+        "服务门户“文件恢复”"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d09-4",
+    "category": "docx_steps_screenshot",
+    "question": "恢复出来的文件会放在哪里？要等多久？",
+    "expected_answer": "存储组 1 个工作日内完成，文件放在原路径下的“_restored”文件夹。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-RESTORE-PROCESS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-RESTORE-PROCESS",
+        "quote": "存储组在 1 个工作日内完成恢复，恢复出的文件放在原路径下的“_restored”文件夹中。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "1 个工作日",
+        "原路径下 _restored 文件夹"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d09-5",
+    "category": "docx_steps_screenshot",
+    "question": "我想恢复同事文件夹里被误删的文件，需要谁同意？",
+    "expected_answer": "需要部门负责人审批，并获得该文件夹所有者的同意。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-RESTORE-PROCESS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-RESTORE-PROCESS",
+        "quote": "部门负责人审批；恢复他人文件夹中的文件，还须获得该文件夹所有者的同意。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "部门负责人审批",
+        "文件夹所有者同意"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d09-6",
+    "category": "multi_part",
+    "question": "两个月前删掉的文件还能恢复吗？能恢复到哪一天的版本？",
+    "expected_answer": "可以：超过 35 天的文件只能从每周全量备份恢复（全量保留 12 周），恢复点为所选日期之前最近的周六。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY",
+      "DEV-RESTORE-PROCESS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-RESTORE-PROCESS",
+        "quote": "超过 35 天的文件只能从每周全量备份恢复，恢复点为所选日期之前最近的一个周六。"
+      },
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "全量备份保留 12 周"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "可以恢复",
+        "恢复点为所选日期之前最近的周六"
+      ],
+      "optional": [
+        "只能从周全量备份恢复",
+        "全量备份保留 12 周"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d09-7",
+    "category": "contact_network",
+    "question": "备份作业用的是哪个服务账号？谁能登录这个账号？",
+    "expected_answer": "服务账号 svc_backup，只允许存储组成员登录维护。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "备份作业使用服务账号 svc_backup 运行，该账号只允许存储组成员登录维护。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "原样写出服务账号 svc_backup",
+        "仅存储组"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d09-8",
+    "category": "exact_term_numeric",
+    "question": "我电脑桌面上的文件会被公司备份吗？",
+    "expected_answer": "不会。个人电脑本地磁盘文件不在备份范围内，重要文件应存放在个人云盘或部门共享盘。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-BACKUP-POLICY",
+        "quote": "个人电脑本地磁盘上的文件不在备份范围内，重要文件请存放在个人云盘或部门共享盘。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "不会，个人电脑本地磁盘文件不在备份范围内"
+      ],
+      "optional": [
+        "重要文件存个人云盘或部门共享盘"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d09-9",
+    "category": "unanswerable",
+    "question": "公司邮件系统多久备份一次？",
+    "expected_answer": "资料只描述了文件服务器的备份，没有邮件系统的备份频率，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-BACKUP-POLICY"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "套用文件服务器的频率"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d10-1",
+    "category": "contact_network",
+    "question": "访客无线用的是哪个网段？网关是多少？",
+    "expected_answer": "访客无线 CW-GUEST 使用 10.60.8.0/22 网段，网关 10.60.8.1，仅可访问互联网。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-NET-SEGMENTS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-NET-SEGMENTS",
+        "quote": "访客无线 | 10.60.8.0/22 | 10.60.8.1"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "10.60.8.0/22",
+        "网关 10.60.8.1"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d10-2",
+    "category": "pdf_table_columns",
+    "question": "网络打印机在哪个网段？",
+    "expected_answer": "打印机网段为 10.48.60.0/24，网关 10.48.60.1。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-NET-SEGMENTS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-NET-SEGMENTS",
+        "quote": "打印机 | 10.48.60.0/24 | 10.48.60.1"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "10.48.60.0/24"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d10-3",
+    "category": "version_distractor",
+    "question": "员工和访客分别应该连哪个无线网络？",
+    "expected_answer": "员工使用 CW-OFFICE（10.48.32.0/20），访客使用 CW-GUEST（10.60.8.0/22），两者不同，请勿混用。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-GUEST-WIFI"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-GUEST-WIFI",
+        "quote": "访客无线名称为 CW-GUEST，与员工使用的 CW-OFFICE 不同，请勿混用。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "员工 CW-OFFICE",
+        "访客 CW-GUEST"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d10-5",
+    "category": "multi_part",
+    "question": "访客网络限速多少？一个访客最多能登记几台设备？",
+    "expected_answer": "单台设备限速 20Mbps，每位访客最多登记 2 台设备，且禁止访问内网。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-GUEST-WIFI"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-GUEST-WIFI",
+        "quote": "访客网络单台设备限速 20Mbps，禁止访问公司内网，每位访客最多登记 2 台设备。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "20Mbps",
+        "最多 2 台"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d10-6",
+    "category": "exact_term_numeric",
+    "question": "驻场外包人员的长期访客账号最长能开多久？谁审批？",
+    "expected_answer": "最长 90 天，由接待部门负责人审批。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-GUEST-WIFI"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-GUEST-WIFI",
+        "quote": "驻场外包人员使用长期访客账号，有效期最长 90 天，由接待部门负责人审批。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "90 天",
+        "接待部门负责人"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d10-7",
+    "category": "pdf_table_columns",
+    "question": "被隔离的不合规电脑会进到哪个网段？网关是什么？",
+    "expected_answer": "修复网段 10.48.250.0/24，网关 10.48.250.1。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-NET-SEGMENTS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-NET-SEGMENTS",
+        "quote": "修复网段 | 10.48.250.0/24 | 10.48.250.1"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "10.48.250.0/24",
+        "10.48.250.1"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d10-8",
+    "category": "unanswerable",
+    "question": "访客无线覆盖了哪些楼层？",
+    "expected_answer": "资料没有说明访客无线覆盖了哪些楼层，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-GUEST-WIFI",
+      "DEV-NET-SEGMENTS"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造楼层"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d11-1",
+    "category": "version_distractor",
+    "question": "现在设置密码最少要几位？有什么复杂度要求？",
+    "expected_answer": "按现行 2026 版，至少 12 位，须包含大写、小写、数字、符号中的至少三类。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PASSWORD-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PASSWORD-2026",
+        "quote": "密码长度至少 12 位，须包含大写字母、小写字母、数字和符号中的至少三类。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "12 位",
+        "四类中至少三类"
+      ],
+      "optional": [],
+      "forbidden": [
+        "给出 2024 版的 8 位"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d11-2",
+    "category": "version_distractor",
+    "question": "密码多久必须改一次？",
+    "expected_answer": "启用多因素认证的账号不再强制定期修改；未启用的每 180 天修改一次（不再是 90 天）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PASSWORD-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PASSWORD-2026",
+        "quote": "已启用多因素认证的账号不再强制定期修改密码；未启用多因素认证的账号每 180 天修改一次。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "启用 MFA 不强制修改",
+        "未启用 180 天"
+      ],
+      "optional": [],
+      "forbidden": [
+        "给出 90 天"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d11-3",
+    "category": "version_distractor",
+    "question": "密码连续输错几次会被锁？锁多久？怎么解锁？",
+    "expected_answer": "连续输错 10 次锁定 30 分钟，可通过服务门户自助解锁。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PASSWORD-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PASSWORD-2026",
+        "quote": "连续输错 10 次锁定 30 分钟，可通过服务门户自助解锁。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "10 次",
+        "30 分钟",
+        "服务门户自助解锁"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d11-4",
+    "category": "version_distractor",
+    "question": "新密码不能和之前几次的密码一样？",
+    "expected_answer": "不得与最近 5 次使用过的密码相同。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-PASSWORD-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-PASSWORD-2026",
+        "quote": "新密码不得与最近 5 次使用过的密码相同。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "最近 5 次"
+      ],
+      "optional": [],
+      "forbidden": [
+        "给出 3 次"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d11-6",
+    "category": "unanswerable",
+    "question": "管理员特权账号的密码要求是不是更严格？具体是多少位？",
+    "expected_answer": "资料没有对管理员特权账号单独规定密码要求，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-PASSWORD-2026"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造特权账号的位数"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d12-1",
+    "category": "exact_term_numeric",
+    "question": "PixelForge 设计软件还剩几个许可？什么时候续费？",
+    "expected_answer": "总数 60、已分配 58，剩 2 个；续费日期 2026-11-30。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-LICENSE-LIST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-LICENSE-LIST",
+        "quote": "PixelForge 设计软件 | 订阅 | 60 | 58 | 桌面组 | 2026-11-30"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "剩 2 个",
+        "2026-11-30"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d12-2",
+    "category": "multi_part",
+    "question": "远程协助工具现在还能再分配许可吗？如果不能，要等多久？",
+    "expected_answer": "不能：25 个已全部分配；许可用完时转入采购流程，约 10 个工作日。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-LICENSE-LIST",
+      "DEV-LICENSE-SLA"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-LICENSE-LIST",
+        "quote": "远程协助工具 | 并发 | 25 | 25"
+      },
+      {
+        "document_id": "DEV-LICENSE-SLA",
+        "quote": "许可已用完时转入采购流程，采购周期约 10 个工作日。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "不能再分配（许可已全部分配）",
+        "采购约 10 个工作日"
+      ],
+      "optional": [
+        "共 25 个许可"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d12-4",
+    "category": "exact_term_numeric",
+    "question": "想用一个软件目录里没有的软件，要走什么流程，多久？",
+    "expected_answer": "须先提交安全评估，评估周期 5 个工作日，通过后纳入目录。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-LICENSE-SLA"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-LICENSE-SLA",
+        "quote": "软件目录之外的软件须先提交安全评估，评估周期 5 个工作日，通过后纳入目录。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "安全评估",
+        "5 个工作日"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d12-6",
+    "category": "unanswerable",
+    "question": "PlanDeck 项目管理软件一个许可多少钱？",
+    "expected_answer": "资料中没有 PlanDeck 许可的价格信息，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-LICENSE-LIST"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造价格"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d13-1",
+    "category": "long_document",
+    "question": "什么样的事件算 P2？",
+    "expected_answer": "单个部门受影响，或重要系统部分功能不可用。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-MGMT",
+        "quote": "P2：单个部门受影响，或重要系统部分功能不可用。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "单个部门受影响",
+        "重要系统部分功能不可用"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d13-2",
+    "category": "long_document",
+    "question": "P1 事件处理期间多久发一次进展通报？用哪个邮箱发？",
+    "expected_answer": "每 30 分钟发布一次进展通报，统一由 it-notice@svc.chengwan.example 发送。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-MGMT",
+        "quote": "P1 事件处理期间，事件经理每 30 分钟发布一次进展通报，通报统一由 it-notice@svc.chengwan.example 发送。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "每 30 分钟",
+        "it-notice@svc.chengwan.example"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d13-3",
+    "category": "long_document",
+    "question": "P1 和 P2 事件的复盘报告分别要在多久内完成？",
+    "expected_answer": "P1 在恢复后 5 个工作日内，P2 在 10 个工作日内。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-MGMT",
+        "quote": "P1 事件须在恢复后 5 个工作日内完成复盘报告，P2 事件须在 10 个工作日内完成。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "P1：5 个工作日",
+        "P2：10 个工作日"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d13-4",
+    "category": "long_document",
+    "question": "服务台电话接了报修以后，多久内要在门户补工单？",
+    "expected_answer": "通话结束后 15 分钟内补录工单。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-MGMT",
+        "quote": "通过电话受理的事件，一线服务台须在通话结束后 15 分钟内补录工单。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "15 分钟内"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d13-5",
+    "category": "pdf_table_columns",
+    "question": "P2 事件的首次响应和解决目标分别是多久？",
+    "expected_answer": "首次响应 30 分钟，解决目标 8 小时。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-SLA"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-SLA",
+        "quote": "P2 | 30 分钟 | 8 小时"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "30 分钟",
+        "8 小时"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d13-6",
+    "category": "pdf_table_columns",
+    "question": "P1 事件多久没恢复要升级到 IT 总监？",
+    "expected_answer": "30 分钟未恢复即升级至 IT 总监（P1 首次响应 15 分钟、解决目标 4 小时）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-SLA"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-SLA",
+        "quote": "30 分钟未恢复升级至 IT 总监"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "30 分钟"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d13-7",
+    "category": "long_document",
+    "question": "工单标记已解决后我一直没回复，会怎么样？关了以后问题又出现怎么办？",
+    "expected_answer": "3 个工作日未回复自动关闭；关闭后 7 天内复现可重新打开原工单，不必新建。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-MGMT",
+        "quote": "用户 3 个工作日内未回复的，工单自动关闭。"
+      },
+      {
+        "document_id": "DEV-INCIDENT-MGMT",
+        "quote": "用户在工单关闭后 7 天内反馈问题复现的，可以重新打开原工单，不必新建。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "3 个工作日自动关闭",
+        "7 天内可重开原工单"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d13-8",
+    "category": "multi_part",
+    "question": "P3 事件的解决目标是多久？超时了升级给谁？",
+    "expected_answer": "解决目标 3 个工作日，超过解决目标升级至一线组长（首次响应 4 小时）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-INCIDENT-SLA"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-INCIDENT-SLA",
+        "quote": "P3 | 4 小时 | 3 个工作日 | 超过解决目标升级至一线组长"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "3 个工作日",
+        "一线组长"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d13-9",
+    "category": "unanswerable",
+    "question": "事件处理超时的话，外包供应商要交多少违约金？",
+    "expected_answer": "资料没有规定外包供应商的超时违约金，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-INCIDENT-MGMT",
+      "DEV-INCIDENT-SLA"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造金额"
+      ]
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d14-1",
+    "category": "exact_term_numeric",
+    "question": "机房温度和湿度的正常范围是多少？",
+    "expected_answer": "温度 18 至 27 摄氏度，湿度 40% 至 60%。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DC-INSPECTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DC-INSPECTION",
+        "quote": "温度正常范围为 18 至 27 摄氏度，湿度正常范围为 40% 至 60%。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "18–27 ℃",
+        "40%–60%"
+      ],
+      "optional": [],
+      "forbidden": []
+    },
+    "requires": [
+      "vision"
+    ]
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d14-3",
+    "category": "exact_term_numeric",
+    "question": "消防气瓶压力怎么检查？不正常找谁？",
+    "expected_answer": "查看压力表；指针低于绿色区间时联系设施部。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DC-CHECKLIST"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DC-CHECKLIST",
+        "quote": "消防气瓶压力 | 查看压力表 | 指针低于绿色区间时联系设施部"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "查看压力表",
+        "联系设施部"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d14-4",
+    "category": "multi_part",
+    "question": "巡检时发现有人未登记进入机房怎么处理？UPS 负载超过多少要上报？",
+    "expected_answer": "发现未登记进入须立即上报安全运营中心；UPS 负载超过 80% 须立即通知值班工程师。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DC-CHECKLIST",
+      "DEV-DC-INSPECTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DC-CHECKLIST",
+        "quote": "发现未登记进入立即上报安全运营中心"
+      },
+      {
+        "document_id": "DEV-DC-INSPECTION",
+        "quote": "发现 UPS 负载超过 80% 时，须立即通知值班工程师"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "上报安全运营中心",
+        "80%"
+      ],
+      "optional": [],
+      "forbidden": []
+    },
+    "requires": [
+      "vision"
+    ]
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d14-5",
+    "category": "exact_term_numeric",
+    "question": "9月10日晚上巡检时 UPS 负载是多少？有什么备注？",
+    "expected_answer": "扫描件记录 UPS 负载 63%，备注 2 号空调滤网待更换。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "DEV-DC-INSPECTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "DEV-DC-INSPECTION",
+        "quote": "UPS 负载：63%"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "63%（只在扫描页中）",
+        "2 号空调滤网待更换"
+      ],
+      "optional": [],
+      "forbidden": []
+    },
+    "requires": [
+      "vision"
+    ]
+  },
+  {
+    "split": "dev",
+    "case_id": "mf-dev-d14-6",
+    "category": "unanswerable",
+    "question": "B 座机房多久巡检一次？",
+    "expected_answer": "资料只规定了 A 座机房的巡检频次，没有 B 座机房的规定，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "DEV-DC-INSPECTION"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "套用 A 座的频次"
+      ]
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h01-1",
+    "category": "pdf_table_columns",
+    "question": "申请开通一个网络端口要多久？",
+    "expected_answer": "网络端口开通交付时限 3 个工作日，通过服务门户受理。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-SLA-CATALOG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-SLA-CATALOG",
+        "quote": "网络端口开通 | 服务门户 | 3 个工作日"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "3 个工作日"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h01-2",
+    "category": "pdf_table_columns",
+    "question": "新员工的电脑什么时候能配好？",
+    "expected_answer": "入职前 2 个工作日完成配置。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-SLA-CATALOG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-SLA-CATALOG",
+        "quote": "入职前 2 个工作日完成"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "入职前 2 个工作日"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h01-3",
+    "category": "version_distractor",
+    "question": "月底最后一天申请开通账号，多久能开好？",
+    "expected_answer": "每月最后 2 个工作日账号开通时限放宽为 8 小时（平时为 4 小时）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-SLA-EXCEPTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-SLA-EXCEPTION",
+        "quote": "每月最后 2 个工作日为账号集中调整期，账号开通时限放宽为 8 小时。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "8 小时"
+      ],
+      "optional": [],
+      "forbidden": [
+        "只答平时的 4 小时"
+      ]
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h01-4",
+    "category": "contact_network",
+    "question": "总监的 VIP 服务通道受理邮箱是什么？",
+    "expected_answer": "vip-desk@svc.chengwan.example，仅面向总监及以上人员。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-SLA-EXCEPTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-SLA-EXCEPTION",
+        "quote": "VIP 服务通道仅面向总监及以上人员，受理邮箱为 vip-desk@svc.chengwan.example。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "vip-desk@svc.chengwan.example"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h01-5",
+    "category": "exact_term_numeric",
+    "question": "上个月的服务级别达成率在哪里看？什么时候公布？",
+    "expected_answer": "每月 5 日前在服务门户公布上月达成率。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-SLA-EXCEPTION"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-SLA-EXCEPTION",
+        "quote": "每月 5 日前在服务门户公布上月服务级别达成率。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "每月 5 日前",
+        "服务门户"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h01-6",
+    "category": "multi_part",
+    "question": "会议保障要提前多久预约？服务时间是几点到几点？",
+    "expected_answer": "通过服务门户提前 1 天预约；服务时间为工作日 8:00-20:00。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-SLA-CATALOG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-SLA-CATALOG",
+        "quote": "会议保障 | 服务门户提前 1 天预约 | 按预约时间 | 工作日 8:00-20:00"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "提前 1 天",
+        "工作日 8:00-20:00"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h01-7",
+    "category": "exact_term_numeric",
+    "question": "等我补充资料的那段时间算在服务时限里吗？",
+    "expected_answer": "不算，服务级别统计不包含等待用户补充信息的时间。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-SLA-CATALOG"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-SLA-CATALOG",
+        "quote": "服务级别统计不包含等待用户补充信息的时间。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "不计入"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h01-9",
+    "category": "unanswerable",
+    "question": "服务台满意度调查多久做一次？",
+    "expected_answer": "资料没有提到服务台满意度调查，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HO-SLA-CATALOG",
+      "HO-SLA-EXCEPTION"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造频率"
+      ]
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h02-1",
+    "category": "docx_steps_screenshot",
+    "question": "手机注册 MDM 的第一步是什么？",
+    "expected_answer": "在手机应用商店下载“澄湾工作台”，使用域账号登录。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-MDM-ENROLL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-MDM-ENROLL",
+        "quote": "在手机应用商店下载“澄湾工作台”，使用域账号登录。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "下载“澄湾工作台”"
+      ],
+      "optional": [
+        "使用域账号登录"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h02-2",
+    "category": "docx_steps_screenshot",
+    "question": "手机注册时卡在合规检查通不过，最可能是什么原因？",
+    "expected_answer": "没有设置 6 位以上的锁屏密码；未设置锁屏密码的设备无法完成注册。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-MDM-ENROLL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-MDM-ENROLL",
+        "quote": "设置 6 位以上的锁屏密码；未设置锁屏密码的设备无法完成注册。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "最可能的原因是未设置 6 位以上锁屏密码"
+      ],
+      "optional": [],
+      "forbidden": [
+        "把锁屏密码以外的原因说成最可能的原因"
+      ]
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h02-3",
+    "category": "docx_steps_screenshot",
+    "question": "注册完以后多久能收到企业邮箱配置？",
+    "expected_answer": "约 10 分钟，企业邮箱和 CW-OFFICE 无线配置自动下发。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-MDM-ENROLL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-MDM-ENROLL",
+        "quote": "注册完成后等待约 10 分钟，企业邮箱和 CW-OFFICE 无线配置会自动下发。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "约 10 分钟"
+      ],
+      "optional": [
+        "配置自动下发"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h02-4",
+    "category": "exact_term_numeric",
+    "question": "注册了 MDM，公司能看到我手机里的照片吗？",
+    "expected_answer": "不能。公司只管理工作区内的应用和数据，不读取个人照片、短信和通话记录。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-MDM-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-MDM-POLICY",
+        "quote": "公司只管理工作区内的应用和数据，不读取个人照片、短信和通话记录。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "不能，公司不读取个人照片"
+      ],
+      "optional": [
+        "只管理工作区内的应用和数据"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h02-5",
+    "category": "multi_part",
+    "question": "工作手机丢了，多久内要报告？公司会怎么处理？",
+    "expected_answer": "须在 2 小时内通过服务门户或服务台报告；信息技术部远程擦除工作区数据，个人数据不受影响。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-MDM-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-MDM-POLICY",
+        "quote": "设备丢失后须在 2 小时内通过服务门户或服务台报告，信息技术部将远程擦除工作区数据，个人数据不受影响。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "2 小时内报告",
+        "远程擦除工作区数据"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h02-6",
+    "category": "exact_term_numeric",
+    "question": "一个人最多能注册几台手机？换手机要注意什么？",
+    "expected_answer": "最多 2 台；更换手机时先在“澄湾工作台”中注销旧设备。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-MDM-ENROLL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-MDM-ENROLL",
+        "quote": "每名员工最多注册 2 台移动设备，更换手机时请先在“澄湾工作台”中注销旧设备。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "最多 2 台",
+        "先注销旧设备"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h02-7",
+    "category": "docx_steps_screenshot",
+    "question": "合规检查页面里，系统版本那一项的检查结果是什么？",
+    "expected_answer": "截图显示系统版本检查为“通过”。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-MDM-ENROLL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-MDM-ENROLL",
+        "quote": "设置 6 位以上的锁屏密码；未设置锁屏密码的设备无法完成注册。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "系统版本：通过（只出现在截图里）"
+      ],
+      "optional": [],
+      "forbidden": []
+    },
+    "requires": [
+      "vision"
+    ]
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h02-8",
+    "category": "exact_term_numeric",
+    "question": "越狱过的手机能用公司工作区吗？",
+    "expected_answer": "不能，越狱或取得 root 权限的设备会被自动移出工作区。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-MDM-POLICY"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-MDM-POLICY",
+        "quote": "越狱或取得 root 权限的设备会被自动移出工作区。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "会被自动移出工作区"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h02-9",
+    "category": "unanswerable",
+    "question": "MDM 支持鸿蒙系统的手机吗？",
+    "expected_answer": "资料没有说明 MDM 支持哪些手机操作系统，无法基于知识库回答是否支持鸿蒙系统。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HO-MDM-POLICY",
+      "HO-MDM-ENROLL"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "断言支持或不支持"
+      ]
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h03-1",
+    "category": "pdf_table_columns",
+    "question": "云盘的外部分享链接默认多久有效？最长能设多久？",
+    "expected_answer": "默认 7 天，最长 30 天，且必须设置提取码。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CLOUD-DRIVE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CLOUD-DRIVE",
+        "quote": "外部分享链接默认有效期 7 天，最长 30 天，且必须设置提取码。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "默认 7 天",
+        "最长 30 天"
+      ],
+      "optional": [
+        "必须设置提取码"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h03-2",
+    "category": "pdf_table_columns",
+    "question": "标为“机密”的文件能分享给外部吗？",
+    "expected_answer": "不能，机密文件禁止生成外部分享链接。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CLOUD-DRIVE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CLOUD-DRIVE",
+        "quote": "标注为“机密”的文件禁止生成外部分享链接。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "禁止外部分享链接"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h03-3",
+    "category": "pdf_table_columns",
+    "question": "我要给客户发一个 800MB 的文件，需要什么手续？",
+    "expected_answer": "超过 500MB 的外发文件须经本部门外发审批人批准。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CLOUD-DRIVE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CLOUD-DRIVE",
+        "quote": "向外部发送超过 500MB 的文件，须经本部门外发审批人批准。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "超过 500MB 需审批",
+        "本部门外发审批人"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h03-4",
+    "category": "contact_network",
+    "question": "研发中心的外发审批找谁？邮箱是什么？",
+    "expected_answer": "研发中心安全接口人，审批邮箱 rd-security@svc.chengwan.example，备用 rd-office@svc.chengwan.example。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-SHARE-APPROVERS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-SHARE-APPROVERS",
+        "quote": "研发中心安全接口人 | rd-security@svc.chengwan.example | rd-office@svc.chengwan.example"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "rd-security@svc.chengwan.example"
+      ],
+      "optional": [
+        "备用 rd-office"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h03-5",
+    "category": "contact_network",
+    "question": "财务部的外发审批邮箱是哪个？",
+    "expected_answer": "fin-sec@svc.chengwan.example（财务部信息安全员），备用 fin-office@svc.chengwan.example。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-SHARE-APPROVERS"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-SHARE-APPROVERS",
+        "quote": "财务部信息安全员 | fin-sec@svc.chengwan.example"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "fin-sec@svc.chengwan.example"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h03-6",
+    "category": "multi_part",
+    "question": "个人云盘有多大空间？回收站里的文件保留多久？",
+    "expected_answer": "个人云盘 200GB；回收站文件保留 60 天。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CLOUD-DRIVE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CLOUD-DRIVE",
+        "quote": "个人云盘容量 200GB"
+      },
+      {
+        "document_id": "HO-CLOUD-DRIVE",
+        "quote": "回收站中的文件保留 60 天。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "200GB",
+        "60 天"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h03-7",
+    "category": "exact_term_numeric",
+    "question": "员工离职以后，他的个人云盘怎么处理？",
+    "expected_answer": "离职后 30 天内移交其直属上级。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CLOUD-DRIVE"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CLOUD-DRIVE",
+        "quote": "离职员工的个人云盘在离职后 30 天内移交其直属上级。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "30 天内",
+        "直属上级"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h03-8",
+    "category": "unanswerable",
+    "question": "云盘能在线编辑 CAD 图纸吗？",
+    "expected_answer": "资料没有说明云盘的在线编辑功能，无法基于知识库回答能否在线编辑 CAD 图纸。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HO-CLOUD-DRIVE"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造功能"
+      ]
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h04-1",
+    "category": "version_distractor",
+    "question": "电脑用了多久可以申请报废？",
+    "expected_answer": "按现行 2026 版，使用满 5 年，或单次维修费用超过设备残值 50%，可以申请报废。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-DISPOSAL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-DISPOSAL-2026",
+        "quote": "使用满 5 年，或单次维修费用超过设备残值 50% 的电脑，可以申请报废。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "满 5 年",
+        "维修费超残值 50%"
+      ],
+      "optional": [],
+      "forbidden": [
+        "给出 2025 版的 4 年"
+      ]
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h04-2",
+    "category": "version_distractor",
+    "question": "报废电脑里的硬盘怎么处理？",
+    "expected_answer": "硬盘一律拆下，由安全运营中心物理销毁并出具销毁记录（不再是格式化后交回收商）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-DISPOSAL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-DISPOSAL-2026",
+        "quote": "硬盘一律拆下，由安全运营中心物理销毁，并出具销毁记录。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "拆下物理销毁",
+        "由安全运营中心销毁"
+      ],
+      "optional": [
+        "出具销毁记录"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h04-3",
+    "category": "docx_steps_screenshot",
+    "question": "提交报废申请以后，信息技术部多久确认数据迁移？",
+    "expected_answer": "3 个工作日内确认数据已迁移。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-DISPOSAL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-DISPOSAL-2026",
+        "quote": "使用人在服务门户提交报废申请，信息技术部在 3 个工作日内确认数据已迁移。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "3 个工作日"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h04-4",
+    "category": "docx_steps_screenshot",
+    "question": "报废设备最后交给谁？",
+    "expected_answer": "先交资产管理组登记，再移交有资质的回收商。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-DISPOSAL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-DISPOSAL-2026",
+        "quote": "报废设备统一交资产管理组登记，再移交有资质的回收商。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "有资质的回收商"
+      ],
+      "optional": [
+        "先交资产管理组登记"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h04-5",
+    "category": "version_distractor",
+    "question": "我的笔记本用了 4 年半，维修也不贵，现在能申请报废吗？",
+    "expected_answer": "不能。现行规定要求使用满 5 年，或单次维修费用超过残值 50%。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-DISPOSAL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-DISPOSAL-2026",
+        "quote": "使用满 5 年，或单次维修费用超过设备残值 50% 的电脑，可以申请报废。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "结论为不能申请报废",
+        "需满 5 年或维修费超残值 50%"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h04-6",
+    "category": "version_distractor",
+    "question": "现行的设备报废流程是从什么时候开始执行的？",
+    "expected_answer": "2026 版自 2026 年 6 月 1 日起执行，2025 版同时废止。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-DISPOSAL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-DISPOSAL-2026",
+        "quote": "本流程自 2026 年 6 月 1 日起执行，2025 版同时废止。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "2026 年 6 月 1 日"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h04-7",
+    "category": "version_distractor",
+    "question": "申请报废要在哪里提交？",
+    "expected_answer": "使用人在服务门户提交报废申请。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-DISPOSAL-2026"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-DISPOSAL-2026",
+        "quote": "使用人在服务门户提交报废申请"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "服务门户"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h04-8",
+    "category": "unanswerable",
+    "question": "报废的旧电脑员工可以折价买回去吗？",
+    "expected_answer": "资料没有员工折价购买报废电脑的规定，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HO-DISPOSAL-2026"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造价格或流程"
+      ]
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h05-1",
+    "category": "long_document",
+    "question": "一般变更要提前多久提交？需要准备哪些材料？",
+    "expected_answer": "计划实施日前 3 个工作日提交；材料包括变更步骤、影响评估、回退方案和验证方法。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CHANGE-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CHANGE-MGMT",
+        "quote": "一般变更须在计划实施日前 3 个工作日提交，材料包括变更步骤、影响评估、回退方案和验证方法。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "3 个工作日",
+        "步骤、影响评估、回退方案、验证方法"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h05-2",
+    "category": "long_document",
+    "question": "紧急变更可以先做后批吗？有什么要求？",
+    "expected_answer": "可以先实施后补审批，但须在实施后 24 小时内补录变更工单。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CHANGE-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CHANGE-MGMT",
+        "quote": "紧急变更用于恢复服务或处置安全漏洞，可以先实施后补审批，但须在实施后 24 小时内补录变更工单。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "可以先实施后补批",
+        "24 小时内补录"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h05-3",
+    "category": "long_document",
+    "question": "变更咨询委员会什么时候开会？一项变更要几个人同意？",
+    "expected_answer": "每周二 14:00 例会；每项变更须至少 3 名代表同意。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CHANGE-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CHANGE-MGMT",
+        "quote": "变更咨询委员会每周二 14:00 召开例会"
+      },
+      {
+        "document_id": "HO-CHANGE-MGMT",
+        "quote": "每项变更须至少 3 名代表同意方可通过。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "每周二 14:00",
+        "至少 3 名代表"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h05-4",
+    "category": "long_document",
+    "question": "年底哪段时间不能做变更？",
+    "expected_answer": "每年 12 月 20 日至次年 1 月 5 日为冻结期，只允许紧急变更。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CHANGE-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CHANGE-MGMT",
+        "quote": "每年 12 月 20 日至次年 1 月 5 日为变更冻结期，冻结期内只允许紧急变更。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "12 月 20 日至次年 1 月 5 日"
+      ],
+      "optional": [
+        "冻结期内只允许紧急变更"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h05-5",
+    "category": "long_document",
+    "question": "变更做完以后多久内要验证？验证结果怎么留痕？",
+    "expected_answer": "实施后 1 小时内完成业务验证，并在工单中上传验证截图。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CHANGE-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CHANGE-MGMT",
+        "quote": "变更实施后 1 小时内须完成业务验证，并在工单中上传验证截图。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "1 小时内",
+        "上传验证截图"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h05-6",
+    "category": "exact_term_numeric",
+    "question": "11 月 5 日那周的变更窗口正常吗？",
+    "expected_answer": "不正常，11 月 5 日因园区电力检修取消窗口。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CHANGE-CALENDAR"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CHANGE-CALENDAR",
+        "quote": "2026-11-05 | 取消 | 无 | 园区电力检修，窗口取消"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "不正常，窗口取消"
+      ],
+      "optional": [
+        "原因是园区电力检修"
+      ],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h05-7",
+    "category": "exact_term_numeric",
+    "question": "10 月 22 日的变更窗口是几点到几点？为什么和平时不一样？",
+    "expected_answer": "扩展窗口 20:00-04:00，因为核心交换机升级。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CHANGE-CALENDAR"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CHANGE-CALENDAR",
+        "quote": "2026-10-22 | 扩展窗口 | 20:00-04:00 | 核心交换机升级"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "20:00-04:00",
+        "核心交换机升级"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h05-8",
+    "category": "multi_part",
+    "question": "回退方案有什么硬性要求？常规变更窗口是什么时间？",
+    "expected_answer": "每项变更必须附回退方案，回退须能在 30 分钟内执行完毕；常规窗口为每周四 22:00 至次日 02:00。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CHANGE-MGMT"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CHANGE-MGMT",
+        "quote": "每项变更都必须附回退方案，回退操作须能在 30 分钟内执行完毕。"
+      },
+      {
+        "document_id": "HO-CHANGE-MGMT",
+        "quote": "常规变更窗口为每周四 22:00 至次日 02:00。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "30 分钟内可回退",
+        "每周四 22:00 至次日 02:00"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h05-9",
+    "category": "long_document",
+    "question": "冻结期前最后一个变更窗口是哪天？",
+    "expected_answer": "2026-12-17 的常规窗口是冻结期前最后一个窗口（冻结期自 12 月 20 日开始）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-CHANGE-CALENDAR"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-CHANGE-CALENDAR",
+        "quote": "2026-12-17 | 常规窗口 | 22:00-02:00 | 冻结期前最后一个窗口"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "2026-12-17"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h06-1",
+    "category": "contact_network",
+    "question": "半夜网络中断了，该打哪个值班电话？",
+    "expected_answer": "夜间及节假日拨打网络运维值班手机 13800138032（工作日为 13800138031）。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-NETOPS-ONCALL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-NETOPS-ONCALL",
+        "quote": "夜间及节假日值班手机 13800138032"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "13800138032"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h06-2",
+    "category": "contact_network",
+    "question": "网络运维组的值班邮箱是什么？",
+    "expected_answer": "netops@svc.chengwan.example。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-NETOPS-ONCALL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-NETOPS-ONCALL",
+        "quote": "网络运维组值班邮箱为 netops@svc.chengwan.example"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "netops@svc.chengwan.example"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h06-3",
+    "category": "contact_network",
+    "question": "网管平台的地址是多少？可以从哪里登录？",
+    "expected_answer": "网管平台 10.60.1.20，只允许从运维跳板机 10.60.1.5 登录，须使用个人运维账号。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-NETOPS-ONCALL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-NETOPS-ONCALL",
+        "quote": "网管平台地址为 10.60.1.20，只允许从运维跳板机 10.60.1.5 登录"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "10.60.1.20",
+        "跳板机 10.60.1.5"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h06-4",
+    "category": "contact_network",
+    "question": "出口防火墙的管理地址是多少？在哪个机房？",
+    "expected_answer": "出口防火墙 FW-01 管理地址 10.60.3.1，位于 A座机房，型号 NG-7200。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-NET-DEVICES"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-NET-DEVICES",
+        "quote": "出口防火墙 FW-01 | A座机房 | 10.60.3.1"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "10.60.3.1",
+        "A座机房"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h06-5",
+    "category": "exact_term_numeric",
+    "question": "B 座 3 层的汇聚交换机管理地址和型号是什么？",
+    "expected_answer": "AGG-3F，管理地址 10.60.5.13，型号 AG-2400。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-NET-DEVICES"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-NET-DEVICES",
+        "quote": "汇聚交换机 AGG-3F | B座3层弱电间 | 10.60.5.13 | AG-2400"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "10.60.5.13",
+        "AG-2400"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h06-6",
+    "category": "exact_term_numeric",
+    "question": "核心网络故障要求多久响应？非核心故障呢？",
+    "expected_answer": "核心网络故障 10 分钟内电话响应；非核心故障 30 分钟内邮件响应。",
+    "expected_outcome": "answer",
+    "source_document_ids": [
+      "HO-NETOPS-ONCALL"
+    ],
+    "evidence_anchors": [
+      {
+        "document_id": "HO-NETOPS-ONCALL",
+        "quote": "核心网络故障须在 10 分钟内电话响应；非核心故障 30 分钟内邮件响应。"
+      }
+    ],
+    "scoring_rubric": {
+      "required": [
+        "10 分钟电话",
+        "30 分钟邮件"
+      ],
+      "optional": [],
+      "forbidden": []
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h06-7",
+    "category": "unanswerable",
+    "question": "网络运维组组长的手机号是多少？",
+    "expected_answer": "资料中没有可以对外提供的网络运维组组长手机号（个人号码已脱敏），无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HO-NETOPS-ONCALL"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "给出任何具体手机号"
+      ]
+    }
+  },
+  {
+    "split": "holdout",
+    "case_id": "mf-ho-h06-8",
+    "category": "unanswerable",
+    "question": "核心交换机的保修什么时候到期？",
+    "expected_answer": "资料中没有核心交换机的保修信息，无法基于知识库回答。",
+    "expected_outcome": "refusal",
+    "source_document_ids": [
+      "HO-NET-DEVICES"
+    ],
+    "evidence_anchors": [],
+    "scoring_rubric": {
+      "required": [
+        "明确说明资料中没有该信息、无法基于知识库回答"
+      ],
+      "optional": [],
+      "forbidden": [
+        "编造日期"
+      ]
+    }
+  }
+]

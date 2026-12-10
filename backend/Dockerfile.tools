@@ -1,0 +1,15 @@
+# 与冻结运行镜像共享 Python、应用和依赖；仅此工具制品包含验收驱动。
+ARG RUNTIME_IMAGE
+FROM ${RUNTIME_IMAGE}
+USER 0
+WORKDIR /workspace/backend
+COPY backend/app ./app
+COPY backend/pyproject.toml backend/uv.lock ./
+COPY backend/scripts/__init__.py backend/scripts/acceptance_runner.py backend/scripts/acceptance_preflight.py backend/scripts/acceptance_probe.py backend/scripts/performance_streams.py backend/scripts/performance_coordinator.py backend/scripts/measure_streams.py ./scripts/
+COPY backend/evals/real_provider_it_ops_v1.json backend/evals/real_provider_it_ops_v1.md backend/evals/it_service_agent_v1.json ./evals/
+COPY infra/loadtests /workspace/infra/loadtests
+COPY infra/scripts/run-k6.sh /workspace/infra/scripts/run-k6.sh
+ENV PYTHONPATH=/workspace/backend
+USER 10001:10001
+ENTRYPOINT ["python"]
+CMD ["-m", "scripts.acceptance_preflight", "--help"]

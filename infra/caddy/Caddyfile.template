@@ -1,0 +1,30 @@
+{
+    email {$ACME_EMAIL}
+    admin 127.0.0.1:2019
+}
+
+{$CADDY_SITE_ADDRESS} {
+    encode zstd gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    }
+
+    @api path /api/v1/*
+    handle @api {
+        reverse_proxy __BACKEND_UPSTREAM__:8000
+    }
+
+    @health path /health /ready
+    handle @health {
+        reverse_proxy __BACKEND_UPSTREAM__:8000
+    }
+
+    handle {
+        reverse_proxy __FRONTEND_UPSTREAM__:3000
+    }
+}

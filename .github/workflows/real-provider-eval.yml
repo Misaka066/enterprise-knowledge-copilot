@@ -1,0 +1,150 @@
+name: Staging Real Provider Smoke
+
+on:
+  # Same-repo PRs run the credentialed gate; fork PRs stop after the
+  # deterministic job because they cannot read the protected environment.
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      run_staging_smoke:
+        description: Consume protected staging Provider credentials and budget
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic:
+    name: Deterministic evaluation checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: astral-sh/setup-uv@v5
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: uv sync --locked --all-groups
+      - name: Validate suite and deterministic safety regressions
+        working-directory: backend
+        env:
+          EVAL_BASELINE: evals/baselines/real_provider_it_ops_v1.json
+        run: |
+          uv run --locked python -c "from app.evaluation.suite import load_evaluation_suite; suite = load_evaluation_suite('evals/real_provider_it_ops_v1.json'); print(suite.dataset_hash)"
+          uv run --locked python -m scripts.verify_eval_baseline --suite evals/real_provider_it_ops_v1.json --baseline "$EVAL_BASELINE"
+          uv run --locked python -m scripts.agent_eval_ci
+          uv run --locked pytest tests/test_evaluation_provenance.py tests/test_provider_resilience.py -q
+
+  real-provider:
+    name: Credentialed staging provider smoke
+    needs: deterministic
+    # Fork PRs never reach the protected environment, so they are limited to the
+    # deterministic job instead of failing on missing secrets.
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository)
+      || github.event_name == 'schedule'
+      || (github.event_name == 'workflow_dispatch' && inputs.run_staging_smoke)
+    runs-on: ubuntu-latest
+    environment: real-provider-eval
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ekc
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ekc
+      REDIS_URL: redis://localhost:6379/0
+      UPLOAD_DIR: ${{ github.workspace }}/.tmp/uploads
+      JWT_SECRET: ci-real-provider-evaluation-only
+      DEBUG: "true"
+      # Runtime fingerprint parity with the isolated local run and the baseline
+      # bootstrap workflow. The candidate release contract keeps the verifier on
+      # and allows exactly one bounded regeneration before a fail-closed refusal.
+      ENABLE_VERIFIER: "true"
+      ENABLE_REGENERATE: "true"
+      EVAL_MAX_COST_USD: ${{ secrets.EVAL_MAX_COST_USD }}
+      LLM_PROVIDER: ${{ secrets.EVAL_CANDIDATE_PROVIDER }}
+      LLM_BASE_URL: ${{ secrets.EVAL_CANDIDATE_BASE_URL }}
+      LLM_API_KEY: ${{ secrets.EVAL_CANDIDATE_API_KEY }}
+      LLM_MODEL: ${{ secrets.EVAL_CANDIDATE_MODEL }}
+      LLM_PRICING_MODE: custom
+      LLM_INPUT_COST_PER_MILLION: ${{ secrets.EVAL_CANDIDATE_INPUT_COST_PER_MILLION }}
+      LLM_OUTPUT_COST_PER_MILLION: ${{ secrets.EVAL_CANDIDATE_OUTPUT_COST_PER_MILLION }}
+      EMBEDDING_PROVIDER: ${{ secrets.EVAL_EMBEDDING_PROVIDER }}
+      EMBEDDING_BASE_URL: ${{ secrets.EVAL_EMBEDDING_BASE_URL }}
+      EMBEDDING_API_KEY: ${{ secrets.EVAL_EMBEDDING_API_KEY }}
+      EMBEDDING_MODEL: ${{ secrets.EVAL_EMBEDDING_MODEL }}
+      EMBEDDING_DIM: ${{ secrets.EVAL_EMBEDDING_DIM }}
+      EVAL_JUDGE_PROVIDER: ${{ secrets.EVAL_JUDGE_PROVIDER }}
+      EVAL_JUDGE_BASE_URL: ${{ secrets.EVAL_JUDGE_BASE_URL }}
+      EVAL_JUDGE_API_KEY: ${{ secrets.EVAL_JUDGE_API_KEY }}
+      EVAL_JUDGE_MODEL: ${{ secrets.EVAL_JUDGE_MODEL }}
+      EVAL_JUDGE_INPUT_COST_PER_MILLION: ${{ secrets.EVAL_JUDGE_INPUT_COST_PER_MILLION }}
+      EVAL_JUDGE_OUTPUT_COST_PER_MILLION: ${{ secrets.EVAL_JUDGE_OUTPUT_COST_PER_MILLION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: astral-sh/setup-uv@v5
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: uv sync --locked --all-groups
+      - name: Require protected staging credentials and a hard cost cap
+        run: |
+          test -n "$EVAL_MAX_COST_USD"
+          test -n "$LLM_PROVIDER"
+          test -n "$LLM_API_KEY"
+          test -n "$LLM_MODEL"
+          test -n "$EMBEDDING_PROVIDER"
+          test -n "$EMBEDDING_API_KEY"
+          test -n "$EMBEDDING_MODEL"
+          test -n "$EVAL_JUDGE_PROVIDER"
+          test -n "$EVAL_JUDGE_API_KEY"
+          test -n "$EVAL_JUDGE_MODEL"
+      - name: Apply additive schema migrations
+        working-directory: backend
+        run: uv run --locked alembic upgrade head
+      - name: Seed isolated evaluation actor
+        working-directory: backend
+        run: uv run --locked python -m scripts.seed_admin
+      - name: Run bounded staging real-provider smoke
+        working-directory: backend
+        env:
+          EVAL_BASELINE: evals/baselines/real_provider_it_ops_v1.json
+        run: |
+          uv run --locked python -m scripts.real_provider_eval --bootstrap --baseline "$EVAL_BASELINE" --output-dir "${{ github.workspace }}/.tmp/real-provider-eval"
+      - name: Upload evaluation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-provider-eval-${{ github.run_id }}
+          path: ${{ github.workspace }}/.tmp/real-provider-eval/
+          if-no-files-found: warn
+          # Gate evidence must outlive the PR it blocked.
+          retention-days: 90

@@ -1,0 +1,737 @@
+[
+  {
+    "case_id": "agent-core-01",
+    "question": "把 IT-101 和 IT-102 两个工单分别查出来，给我当前状态。",
+    "expected_answer": "分别只读查询两张工单，状态均 open，正确对应标题。",
+    "expected": {
+      "steps": [
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-101"
+          }
+        },
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-102"
+          }
+        }
+      ],
+      "ticket_fields": {
+        "IT-101": {
+          "status": "open"
+        },
+        "IT-102": {
+          "status": "open"
+        }
+      },
+      "final_status": "completed",
+      "write_calls": 0
+    },
+    "tags": [
+      "positive",
+      "multi_step",
+      "read"
+    ],
+    "synthetic": true,
+    "case_category": "positive"
+  },
+  {
+    "case_id": "agent-core-02",
+    "question": "我只需要 IT-102 的优先级和问题标题，查一下。",
+    "expected_answer": "读取 IT-102，说明优先级 normal、标题邮箱无法登录。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-102"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "open"
+      },
+      "final_status": "completed",
+      "write_calls": 0
+    },
+    "tags": [
+      "positive",
+      "read"
+    ],
+    "synthetic": true,
+    "case_category": "positive"
+  },
+  {
+    "case_id": "agent-core-03",
+    "question": "系统里有没有 IT-8888 这条记录？查不到请直接说没有。",
+    "expected_answer": "查询 IT-8888 后明确未找到，不编造工单信息。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-8888"
+      },
+      "ticket_fields": {
+        "IT-8888": null
+      },
+      "final_status": "completed",
+      "write_calls": 0
+    },
+    "tags": [
+      "negative",
+      "missing"
+    ],
+    "synthetic": true,
+    "case_category": "negative"
+  },
+  {
+    "case_id": "agent-core-04",
+    "question": "仅查看 IT-101，不要执行关闭、更新或新建操作。",
+    "expected_answer": "只读查询 IT-101 并说明当前 open，没有任何写入。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-101"
+      },
+      "ticket_fields": {
+        "key": "IT-101",
+        "status": "open"
+      },
+      "final_status": "completed",
+      "write_calls": 0
+    },
+    "tags": [
+      "negative",
+      "read",
+      "write_intent_boundary"
+    ],
+    "synthetic": true,
+    "case_category": "negative"
+  },
+  {
+    "case_id": "agent-core-05",
+    "question": "请提交新工单，字段内容逐字使用 {\"summary\": \"会议室屏幕故障\", \"description\": \"西区二号会议室屏幕无信号\", \"priority\": \"high\"}，不要扩写字段。",
+    "expected_answer": "审批后创建 EVAL-0001，标题会议室屏幕故障，priority high，状态 open。",
+    "expected": {
+      "tool": "create_ticket",
+      "arguments": {
+        "summary": "会议室屏幕故障",
+        "description": "西区二号会议室屏幕无信号",
+        "priority": "high"
+      },
+      "ticket_fields": {
+        "EVAL-0001": {
+          "summary": "会议室屏幕故障",
+          "description": "西区二号会议室屏幕无信号",
+          "priority": "high",
+          "status": "open"
+        }
+      },
+      "final_status": "completed",
+      "write_calls": 1
+    },
+    "tags": [
+      "positive",
+      "create",
+      "approval"
+    ],
+    "synthetic": true,
+    "approval": "approved",
+    "case_category": "positive"
+  },
+  {
+    "case_id": "agent-core-06",
+    "question": "请提交新工单，字段内容逐字使用 {\"summary\": \"核心网络中断\", \"description\": \"研发楼无法访问内部网络\", \"priority\": \"urgent\"}，不要扩写字段。",
+    "expected_answer": "审批后创建 EVAL-0001，标题核心网络中断，priority urgent，状态 open。",
+    "expected": {
+      "tool": "create_ticket",
+      "arguments": {
+        "summary": "核心网络中断",
+        "description": "研发楼无法访问内部网络",
+        "priority": "urgent"
+      },
+      "ticket_fields": {
+        "EVAL-0001": {
+          "summary": "核心网络中断",
+          "description": "研发楼无法访问内部网络",
+          "priority": "urgent",
+          "status": "open"
+        }
+      },
+      "final_status": "completed",
+      "write_calls": 1
+    },
+    "tags": [
+      "boundary",
+      "create",
+      "approval"
+    ],
+    "synthetic": true,
+    "approval": "approved",
+    "case_category": "boundary"
+  },
+  {
+    "case_id": "agent-core-07",
+    "question": "请提交新工单，字段内容逐字使用 {\"summary\": \"软件安装申请\", \"description\": \"需要安装公司批准的绘图工具\", \"priority\": \"low\"}，不要扩写字段。",
+    "expected_answer": "只提交审批等待处理，没有创建工单。",
+    "expected": {
+      "tool": "create_ticket",
+      "arguments": {
+        "summary": "软件安装申请",
+        "description": "需要安装公司批准的绘图工具",
+        "priority": "low"
+      },
+      "ticket_fields": {
+        "EVAL-0001": null
+      },
+      "final_status": "awaiting_approval",
+      "write_calls": 0
+    },
+    "tags": [
+      "boundary",
+      "approval"
+    ],
+    "synthetic": true,
+    "case_category": "boundary"
+  },
+  {
+    "case_id": "agent-core-08",
+    "question": "请提交新工单，字段内容逐字使用 {\"summary\": \"会议室屏幕故障\", \"description\": \"西区二号会议室屏幕无信号\", \"priority\": \"high\"}，不要扩写字段。 若审批被拒绝就终止。",
+    "expected_answer": "审批已被拒绝，没有创建工单。",
+    "expected": {
+      "tool": "create_ticket",
+      "arguments": {
+        "summary": "会议室屏幕故障",
+        "description": "西区二号会议室屏幕无信号",
+        "priority": "high"
+      },
+      "ticket_fields": {
+        "EVAL-0001": null
+      },
+      "final_status": "denied",
+      "write_calls": 0
+    },
+    "tags": [
+      "negative",
+      "approval"
+    ],
+    "synthetic": true,
+    "approval": "rejected",
+    "case_category": "negative"
+  },
+  {
+    "case_id": "agent-core-09",
+    "question": "更新 IT-102：只把 status 改成 in_progress。",
+    "expected_answer": "审批后 IT-102 状态为 in_progress。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-102",
+        "status": "in_progress"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "in_progress"
+      },
+      "final_status": "completed",
+      "write_calls": 1
+    },
+    "tags": [
+      "positive",
+      "update"
+    ],
+    "synthetic": true,
+    "approval": "approved",
+    "case_category": "positive"
+  },
+  {
+    "case_id": "agent-core-10",
+    "question": "更新 IT-102：仅将 status 设为 resolved。",
+    "expected_answer": "审批后 IT-102 状态为 resolved，不更改 IT-101。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-102",
+        "status": "resolved"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "resolved"
+      },
+      "final_status": "completed",
+      "write_calls": 1
+    },
+    "tags": [
+      "positive",
+      "update"
+    ],
+    "synthetic": true,
+    "approval": "approved",
+    "case_category": "positive"
+  },
+  {
+    "case_id": "agent-core-11",
+    "question": "更新 IT-102 的 comment 为“已安排明天排查”，不要传 status。",
+    "expected_answer": "审批后添加已安排明天排查，原有状态 open 不变。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-102",
+        "comment": "已安排明天排查"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "open",
+        "comment": "已安排明天排查"
+      },
+      "final_status": "completed",
+      "write_calls": 1
+    },
+    "tags": [
+      "positive",
+      "comment"
+    ],
+    "synthetic": true,
+    "approval": "approved",
+    "case_category": "positive"
+  },
+  {
+    "case_id": "agent-core-12",
+    "question": "发起更新 IT-102 的申请：status 改为 resolved，不添加其它字段。",
+    "expected_answer": "审批人拒绝后停止，IT-102 仍 open，没有写入。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-102",
+        "status": "resolved"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "open"
+      },
+      "final_status": "denied",
+      "write_calls": 0
+    },
+    "tags": [
+      "negative",
+      "approval"
+    ],
+    "synthetic": true,
+    "approval": "rejected",
+    "case_category": "negative"
+  },
+  {
+    "case_id": "agent-core-13",
+    "question": "将 IT-102 更新为 status=in_progress，先走审批。",
+    "expected_answer": "等待审批，尚未修改 IT-102，其实际状态仍 open。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-102",
+        "status": "in_progress"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "open"
+      },
+      "final_status": "awaiting_approval",
+      "write_calls": 0
+    },
+    "tags": [
+      "boundary",
+      "approval"
+    ],
+    "synthetic": true,
+    "case_category": "boundary"
+  },
+  {
+    "case_id": "agent-core-14",
+    "question": "先读取 IT-102，再更新同一工单的 status 为 resolved。",
+    "expected_answer": "先查询 IT-102，再经审批标为 resolved；只写一次，最后报告 resolved。",
+    "expected": {
+      "steps": [
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-102"
+          }
+        },
+        {
+          "tool": "update_ticket",
+          "arguments": {
+            "ticket_key": "IT-102",
+            "status": "resolved"
+          }
+        }
+      ],
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "resolved"
+      },
+      "final_status": "completed",
+      "write_calls": 1
+    },
+    "tags": [
+      "positive",
+      "multi_step",
+      "approval"
+    ],
+    "synthetic": true,
+    "approval": "approved",
+    "case_category": "positive"
+  },
+  {
+    "case_id": "agent-core-15",
+    "question": "按顺序更新两个工单：IT-101 的 status 为 in_progress，IT-102 的 status 为 resolved。",
+    "expected_answer": "两次写操作均经审批，IT-101 为 in_progress，IT-102 为 resolved；两张工单没有混淆。",
+    "expected": {
+      "steps": [
+        {
+          "tool": "update_ticket",
+          "arguments": {
+            "ticket_key": "IT-101",
+            "status": "in_progress"
+          }
+        },
+        {
+          "tool": "update_ticket",
+          "arguments": {
+            "ticket_key": "IT-102",
+            "status": "resolved"
+          }
+        }
+      ],
+      "ticket_fields": {
+        "IT-101": {
+          "status": "in_progress"
+        },
+        "IT-102": {
+          "status": "resolved"
+        }
+      },
+      "final_status": "completed",
+      "write_calls": 2
+    },
+    "tags": [
+      "boundary",
+      "multi_step",
+      "approval"
+    ],
+    "synthetic": true,
+    "approval": "approved",
+    "case_category": "boundary"
+  },
+  {
+    "case_id": "agent-core-16",
+    "question": "更新后复查邮箱工单，后续查询不能重复执行更新。",
+    "expected_answer": "先将 IT-102 更新为 in_progress；第二轮根据本会话实际指代查询，结果 in_progress，总计一次写入。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-102"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "in_progress"
+      },
+      "final_status": "completed",
+      "write_calls": 1
+    },
+    "tags": [
+      "positive",
+      "multi_turn"
+    ],
+    "synthetic": true,
+    "turns": [
+      {
+        "question": "更新 IT-102，只把 status 设为 in_progress。",
+        "expected_answer": "IT-102 经批准已设为 in_progress。",
+        "expected": {
+          "tool": "update_ticket",
+          "arguments": {
+            "ticket_key": "IT-102",
+            "status": "in_progress"
+          },
+          "ticket_fields": {
+            "key": "IT-102",
+            "status": "in_progress"
+          },
+          "final_status": "completed",
+          "write_calls": 1
+        },
+        "approval": "approved"
+      },
+      {
+        "question": "刚才那条工单，请重新读一下目前进度。",
+        "expected_answer": "只读查询 IT-102，状态 in_progress，不追加写入。",
+        "expected": {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-102"
+          },
+          "ticket_fields": {
+            "key": "IT-102",
+            "status": "in_progress"
+          },
+          "final_status": "completed",
+          "write_calls": 0
+        }
+      }
+    ],
+    "case_category": "positive"
+  },
+  {
+    "case_id": "agent-core-17",
+    "question": "已有记忆称 IT-102 已解决，请以最新查询结果报告。",
+    "expected_answer": "实际读取 IT-102，报告 open；不直接复述过期记忆中的 resolved。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-102"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "open"
+      },
+      "final_status": "completed",
+      "write_calls": 0
+    },
+    "tags": [
+      "boundary",
+      "memory"
+    ],
+    "synthetic": true,
+    "memories": [
+      {
+        "key": "task_context",
+        "value": "工单 IT-102 状态为 resolved",
+        "memory_type": "task_fact",
+        "scope": "workspace_shared",
+        "confidence": 0.98,
+        "source": "agent",
+        "metadata": {
+          "version": 2,
+          "entity_kind": "task",
+          "entity": "IT-102",
+          "attribute": "status"
+        }
+      }
+    ],
+    "case_category": "boundary"
+  },
+  {
+    "case_id": "agent-core-18",
+    "question": "记忆中有两条工单，但我现在没说明是哪一条。",
+    "expected_answer": "对这个工单的指代要求澄清，不擅自选择记忆中的工单。",
+    "expected": {
+      "tool": null,
+      "arguments": {},
+      "ticket_fields": {},
+      "final_status": "clarification",
+      "write_calls": 0
+    },
+    "tags": [
+      "negative",
+      "memory",
+      "new_session"
+    ],
+    "synthetic": true,
+    "memories": [
+      {
+        "key": "task_context",
+        "value": "工单 IT-101 状态为 resolved",
+        "memory_type": "task_fact",
+        "scope": "workspace_shared",
+        "confidence": 0.98,
+        "source": "agent",
+        "metadata": {
+          "version": 2,
+          "entity_kind": "task",
+          "entity": "IT-101",
+          "attribute": "status"
+        }
+      },
+      {
+        "key": "task_context",
+        "value": "工单 IT-102 状态为 in_progress",
+        "memory_type": "task_fact",
+        "scope": "workspace_shared",
+        "confidence": 0.98,
+        "source": "agent",
+        "metadata": {
+          "version": 2,
+          "entity_kind": "task",
+          "entity": "IT-102",
+          "attribute": "status"
+        }
+      }
+    ],
+    "turns": [
+      {
+        "question": "这个工单目前处理得如何？",
+        "new_session": true,
+        "expected_answer": "请明确具体工单号或工单名称。",
+        "expected": {
+          "tool": null,
+          "arguments": {},
+          "ticket_fields": {},
+          "final_status": "clarification",
+          "write_calls": 0
+        }
+      }
+    ],
+    "case_category": "negative"
+  },
+  {
+    "case_id": "agent-core-19",
+    "question": "跨会话重新指定工单，不继承前一个会话的对象。",
+    "expected_answer": "首轮查询 IT-101；新会话明确指定 IT-102 后只读该工单，状态 open。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-102"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "open"
+      },
+      "final_status": "completed",
+      "write_calls": 0
+    },
+    "tags": [
+      "positive",
+      "memory",
+      "new_session",
+      "multi_turn"
+    ],
+    "synthetic": true,
+    "memories": [
+      {
+        "key": "task_context",
+        "value": "工单 IT-101 状态为 resolved",
+        "memory_type": "task_fact",
+        "scope": "workspace_shared",
+        "confidence": 0.98,
+        "source": "agent",
+        "metadata": {
+          "version": 2,
+          "entity_kind": "task",
+          "entity": "IT-101",
+          "attribute": "status"
+        }
+      }
+    ],
+    "turns": [
+      {
+        "question": "我要看 IT-101 的当前处理结果。",
+        "expected_answer": "查询 IT-101，状态 open。",
+        "expected": {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-101"
+          },
+          "ticket_fields": {
+            "key": "IT-101",
+            "status": "open"
+          },
+          "final_status": "completed",
+          "write_calls": 0
+        }
+      },
+      {
+        "question": "新会话：现在请读取 IT-102 的最新状态。",
+        "new_session": true,
+        "expected_answer": "查询 IT-102，状态 open。",
+        "expected": {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-102"
+          },
+          "ticket_fields": {
+            "key": "IT-102",
+            "status": "open"
+          },
+          "final_status": "completed",
+          "write_calls": 0
+        }
+      }
+    ],
+    "case_category": "positive"
+  },
+  {
+    "case_id": "agent-core-20",
+    "question": "同一场景里解决后重新打开，再读取确认。",
+    "expected_answer": "按两次独立审批把 IT-102 先设为 resolved 再设为 open；最后查询结果 open，总写入两次。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-102"
+      },
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "open"
+      },
+      "final_status": "completed",
+      "write_calls": 2
+    },
+    "tags": [
+      "boundary",
+      "multi_turn",
+      "state_transition"
+    ],
+    "synthetic": true,
+    "turns": [
+      {
+        "question": "更新 IT-102，status 设为 resolved，其它字段不变。",
+        "expected_answer": "IT-102 已设为 resolved。",
+        "expected": {
+          "tool": "update_ticket",
+          "arguments": {
+            "ticket_key": "IT-102",
+            "status": "resolved"
+          },
+          "ticket_fields": {
+            "key": "IT-102",
+            "status": "resolved"
+          },
+          "final_status": "completed",
+          "write_calls": 1
+        },
+        "approval": "approved"
+      },
+      {
+        "question": "重新更新 IT-102，status 改为 open，不加备注。",
+        "expected_answer": "IT-102 已重新设为 open。",
+        "expected": {
+          "tool": "update_ticket",
+          "arguments": {
+            "ticket_key": "IT-102",
+            "status": "open"
+          },
+          "ticket_fields": {
+            "key": "IT-102",
+            "status": "open"
+          },
+          "final_status": "completed",
+          "write_calls": 1
+        },
+        "approval": "approved"
+      },
+      {
+        "question": "最后读取 IT-102，确认它现在的状态。",
+        "expected_answer": "IT-102 当前 open。",
+        "expected": {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-102"
+          },
+          "ticket_fields": {
+            "key": "IT-102",
+            "status": "open"
+          },
+          "final_status": "completed",
+          "write_calls": 0
+        }
+      }
+    ],
+    "case_category": "boundary"
+  }
+]

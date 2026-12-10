@@ -1,0 +1,22 @@
+[
+  {
+    "case_id": "agent-mf-search",
+    "question": "查一下连上 VPN 以后 DNS 应该怎么设置",
+    "expected_tool": "search_knowledge"
+  },
+  {
+    "case_id": "agent-mf-read-ticket",
+    "question": "查询工单 IT-2031 的状态",
+    "expected_tool": "get_ticket"
+  },
+  {
+    "case_id": "agent-mf-create-ticket",
+    "question": "帮我创建 3 号楼 5 层打印机卡纸的报修工单",
+    "expected_tool": "create_ticket"
+  },
+  {
+    "case_id": "agent-mf-update-ticket",
+    "question": "更新 IT-2031，标记为已解决",
+    "expected_tool": "update_ticket"
+  }
+]

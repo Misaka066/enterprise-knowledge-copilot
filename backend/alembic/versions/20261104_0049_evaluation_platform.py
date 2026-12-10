@@ -1,0 +1,28 @@
+"""知识快照、版本化评测与后台运行。"""
+from alembic import op
+import sqlalchemy as sa
+revision = '20261104_0049'
+down_revision = '20260925_0048'
+branch_labels = None
+depends_on = None
+def upgrade():
+    op.add_column("users", sa.Column("is_evaluation_fixture", sa.Boolean(), nullable=False, server_default=sa.false()))
+    op.execute('\nCREATE TABLE knowledge_snapshots (\n\tknowledge_base_id UUID NOT NULL, \n\tcreated_by_id UUID NOT NULL, \n\tname VARCHAR NOT NULL, \n\tbusiness_date DATE NOT NULL, \n\tmanifest JSONB NOT NULL, \n\tcontent_hash VARCHAR NOT NULL, \n\tstatus VARCHAR NOT NULL, \n\tid UUID NOT NULL, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tupdated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tPRIMARY KEY (id), \n\tFOREIGN KEY(knowledge_base_id) REFERENCES knowledge_bases (id) ON DELETE CASCADE, \n\tFOREIGN KEY(created_by_id) REFERENCES users (id)\n)\n\n')
+    op.execute('CREATE INDEX ix_knowledge_snapshots_knowledge_base_id ON knowledge_snapshots (knowledge_base_id)')
+    op.execute('\nCREATE TABLE eval_datasets (\n\tknowledge_base_id UUID NOT NULL, \n\tname VARCHAR NOT NULL, \n\tkind VARCHAR NOT NULL, \n\tdraft_cases JSONB NOT NULL, \n\tid UUID NOT NULL, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tupdated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tPRIMARY KEY (id), \n\tFOREIGN KEY(knowledge_base_id) REFERENCES knowledge_bases (id) ON DELETE CASCADE\n)\n\n')
+    op.execute('CREATE INDEX ix_eval_datasets_knowledge_base_id ON eval_datasets (knowledge_base_id)')
+    op.execute('\nCREATE TABLE eval_dataset_versions (\n\tdataset_id UUID NOT NULL, \n\tversion_no INTEGER NOT NULL, \n\tcases JSONB NOT NULL, \n\tdataset_hash VARCHAR NOT NULL, \n\tsnapshot_id UUID, \n\tkind VARCHAR NOT NULL, \n\tid UUID NOT NULL, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tupdated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (dataset_id, version_no), \n\tFOREIGN KEY(dataset_id) REFERENCES eval_datasets (id) ON DELETE CASCADE, \n\tFOREIGN KEY(snapshot_id) REFERENCES knowledge_snapshots (id) ON DELETE SET NULL\n)\n\n')
+    op.execute('\nCREATE TABLE evaluation_tasks (\n\tknowledge_base_id UUID, \n\tworkspace_id UUID NOT NULL, \n\trequested_by_id UUID NOT NULL, \n\tdataset_version_id UUID, \n\tsnapshot_id UUID, \n\tkind VARCHAR NOT NULL, \n\tstatus VARCHAR NOT NULL, \n\tconfig JSONB NOT NULL, \n\tbaseline_run_id UUID, \n\teval_run_id UUID, \n\tresults JSONB NOT NULL, \n\tsummary JSONB NOT NULL, \n\tmax_cost_usd NUMERIC(20, 10) NOT NULL, \n\tspent_cost_usd NUMERIC(20, 10) NOT NULL, \n\treserved_cost_usd NUMERIC(20, 10) NOT NULL, \n\texecution_token INTEGER NOT NULL, \n\theartbeat_at TIMESTAMP WITH TIME ZONE, \n\tstarted_at TIMESTAMP WITH TIME ZONE, \n\tfinished_at TIMESTAMP WITH TIME ZONE, \n\terror VARCHAR, \n\tidempotency_key VARCHAR NOT NULL, \n\tid UUID NOT NULL, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tupdated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (knowledge_base_id, requested_by_id, idempotency_key), \n\tFOREIGN KEY(knowledge_base_id) REFERENCES knowledge_bases (id) ON DELETE SET NULL, \n\tFOREIGN KEY(workspace_id) REFERENCES workspaces (id), \n\tFOREIGN KEY(requested_by_id) REFERENCES users (id), \n\tFOREIGN KEY(dataset_version_id) REFERENCES eval_dataset_versions (id) ON DELETE SET NULL, \n\tFOREIGN KEY(snapshot_id) REFERENCES knowledge_snapshots (id) ON DELETE SET NULL, \n\tFOREIGN KEY(eval_run_id) REFERENCES eval_runs (id) ON DELETE SET NULL\n)\n\n')
+    op.execute('CREATE INDEX ix_evaluation_tasks_status ON evaluation_tasks (status)')
+    op.execute('CREATE INDEX ix_evaluation_tasks_knowledge_base_id ON evaluation_tasks (knowledge_base_id)')
+    op.execute('\nCREATE TABLE regression_policies (\n\tknowledge_base_id UUID NOT NULL, \n\tversion_id UUID NOT NULL, \n\tsnapshot_id UUID, \n\tbaseline_run_id UUID, \n\tcreated_by_id UUID NOT NULL, \n\tenabled BOOLEAN NOT NULL, \n\ttriggers JSONB NOT NULL, \n\tmax_cost_usd NUMERIC(20, 10) NOT NULL, \n\trun_generation BOOLEAN NOT NULL, \n\tid UUID NOT NULL, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tupdated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tPRIMARY KEY (id), \n\tFOREIGN KEY(knowledge_base_id) REFERENCES knowledge_bases (id) ON DELETE CASCADE, \n\tFOREIGN KEY(version_id) REFERENCES eval_dataset_versions (id) ON DELETE CASCADE, \n\tFOREIGN KEY(snapshot_id) REFERENCES knowledge_snapshots (id) ON DELETE SET NULL, \n\tFOREIGN KEY(created_by_id) REFERENCES users (id)\n)\n\n')
+    op.execute('CREATE INDEX ix_regression_policies_knowledge_base_id ON regression_policies (knowledge_base_id)')
+    op.execute('\nCREATE TABLE evaluation_events (\n\tknowledge_base_id UUID NOT NULL, \n\tevent_type VARCHAR NOT NULL, \n\tidentity VARCHAR NOT NULL, \n\tpayload JSONB NOT NULL, \n\tprocessed_at TIMESTAMP WITH TIME ZONE, \n\tid UUID NOT NULL, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tupdated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now() NOT NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (knowledge_base_id, event_type, identity), \n\tFOREIGN KEY(knowledge_base_id) REFERENCES knowledge_bases (id) ON DELETE CASCADE\n)\n\n')
+def downgrade():
+    op.drop_table('evaluation_events')
+    op.drop_table('regression_policies')
+    op.drop_table('evaluation_tasks')
+    op.drop_table('eval_dataset_versions')
+    op.drop_table('eval_datasets')
+    op.drop_table('knowledge_snapshots')
+    op.drop_column("users", "is_evaluation_fixture")

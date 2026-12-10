@@ -1,0 +1,512 @@
+name: quality
+
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLAMAV_IMAGE: ${{ vars.CLAMAV_IMAGE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.11.2
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Audit frontend dependency security
+        working-directory: frontend
+        run: npm run security:check
+      - name: Prepare Compose environment
+        shell: pwsh
+        run: Copy-Item .env.example .env
+      - name: Run repository quality gate
+        shell: pwsh
+        env:
+          QUALITY_DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          $verifyArgs = @{ WithImages = $true }
+          if ($env:QUALITY_DIFF_BASE_SHA) {
+            $verifyArgs.DiffBaseSha = $env:QUALITY_DIFF_BASE_SHA
+          }
+          ./scripts/verify.ps1 @verifyArgs
+
+  postgres-contracts:
+    name: PostgreSQL migration and concurrency contracts
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ekc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ekc_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ekc_test
+      TEST_POSTGRES_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ekc_test
+      JWT_SECRET: ci-postgres-contracts-only-32-bytes
+      DEBUG: "true"
+      LLM_PROVIDER: dev
+      EMBEDDING_PROVIDER: dev
+      RERANK_PROVIDER: dev
+      VISION_PROVIDER: dev
+      OCR_PROVIDER: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.11.2
+          enable-cache: true
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: uv sync --locked
+      - name: Upgrade a clean PostgreSQL database to head
+        working-directory: backend
+        run: uv run --locked alembic upgrade head
+      - name: Exercise migrated PostgreSQL constraints and chat lease fencing
+        working-directory: backend
+        run: |
+          uv run --locked python - <<'PY'
+          import asyncio
+          import uuid
+
+          from alembic.config import Config
+          from alembic.script import ScriptDirectory
+          from sqlalchemy import text
+          from sqlalchemy.exc import IntegrityError
+
+          from app.db import SessionLocal, engine
+          from app.models.conversation import Conversation
+          from app.models.user import User
+          from app.models.workspace import Workspace, WorkspaceMember
+          from app.services.chat_turn_lease import (
+              ChatTurnLeaseConflict,
+              acquire_chat_turn_lease,
+              release_chat_turn_lease,
+          )
+
+
+          async def main() -> None:
+              heads = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
+              assert len(heads) == 1, f"expected one Alembic head, got {heads}"
+
+              owner_id = uuid.uuid4()
+              second_user_id = uuid.uuid4()
+              workspace_id = uuid.uuid4()
+              conversation_id = uuid.uuid4()
+              async with SessionLocal() as db:
+                  current = await db.scalar(text("SELECT version_num FROM alembic_version"))
+                  assert current == heads[0], f"database at {current}, expected {heads[0]}"
+                  db.add_all(
+                      [
+                          User(
+                              id=owner_id,
+                              email=f"owner-{owner_id}@example.invalid",
+                              hashed_password="unused-in-ci",
+                              display_name="owner",
+                              role="user",
+                              is_active=True,
+                          ),
+                          User(
+                              id=second_user_id,
+                              email=f"member-{second_user_id}@example.invalid",
+                              hashed_password="unused-in-ci",
+                              display_name="member",
+                              role="user",
+                              is_active=True,
+                          ),
+                      ]
+                  )
+                  await db.flush()
+                  db.add(
+                      Workspace(
+                          id=workspace_id,
+                          name="CI concurrency gate",
+                          owner_id=owner_id,
+                          workspace_type="team",
+                      )
+                  )
+                  await db.flush()
+                  db.add(
+                      WorkspaceMember(
+                          workspace_id=workspace_id,
+                          user_id=owner_id,
+                          role="owner",
+                      )
+                  )
+                  db.add(
+                      Conversation(
+                          id=conversation_id,
+                          workspace_id=workspace_id,
+                          user_id=owner_id,
+                          title="CI lease gate",
+                      )
+                  )
+                  await db.commit()
+
+              async with SessionLocal() as db:
+                  db.add(
+                      WorkspaceMember(
+                          workspace_id=workspace_id,
+                          user_id=second_user_id,
+                          role="owner",
+                      )
+                  )
+                  try:
+                      await db.commit()
+                  except IntegrityError:
+                      await db.rollback()
+                  else:
+                      raise AssertionError("database allowed two workspace owners")
+
+              attempts = await asyncio.gather(
+                  acquire_chat_turn_lease(conversation_id),
+                  acquire_chat_turn_lease(conversation_id),
+                  return_exceptions=True,
+              )
+              leases = [item for item in attempts if not isinstance(item, BaseException)]
+              conflicts = [item for item in attempts if isinstance(item, ChatTurnLeaseConflict)]
+              assert len(leases) == 1, f"expected one lease winner, got {attempts!r}"
+              assert len(conflicts) == 1, f"expected one lease conflict, got {attempts!r}"
+
+              first = leases[0]
+              await release_chat_turn_lease(first)
+              second = await acquire_chat_turn_lease(conversation_id)
+              assert second.fencing_token > first.fencing_token
+              await release_chat_turn_lease(second)
+              await engine.dispose()
+
+
+          asyncio.run(main())
+          PY
+      - name: Run governance and budget concurrency regressions
+        working-directory: backend
+        run: |
+          PYTHONPATH=. uv run --locked pytest \
+            tests/test_postgres_beta_invariants.py \
+            tests/test_p1_governance_locks.py \
+            tests/test_migration_0027_0031.py \
+            tests/test_model_budget.py \
+            tests/test_user_budget.py -q
+
+  ingestion-governance:
+    name: Ingestion migration, antivirus, and governance gates
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ekc_verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ekc_verify"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_POSTGRES_DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/ekc_verify
+      CLAMAV_IMAGE: ${{ vars.CLAMAV_IMAGE }}
+      CLAMAV_HOST: 127.0.0.1
+      CLAMAV_PORT: "3310"
+      JWT_SECRET: ci-ingestion-governance-only-32-bytes
+      DEBUG: "true"
+      LLM_PROVIDER: dev
+      EMBEDDING_PROVIDER: dev
+      RERANK_PROVIDER: dev
+      VISION_PROVIDER: dev
+      OCR_PROVIDER: dev
+      EVIDENCE_DIR: ${{ github.workspace }}/.tmp/ingestion-governance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.11.2
+          enable-cache: true
+      - name: Resolve validated ClamAV image
+        shell: bash
+        run: |
+          locked_image="$(python3 -c 'import json; print(json.load(open("infra/security/infrastructure-images.json"))["clamav"])')"
+          [[ -z "$CLAMAV_IMAGE" || "$CLAMAV_IMAGE" == "$locked_image" ]] || {
+            printf 'CLAMAV_IMAGE repository variable differs from the validated infrastructure lock\n' >&2
+            exit 1
+          }
+          echo "CLAMAV_IMAGE=$locked_image" >> "$GITHUB_ENV"
+      - name: Start real ClamAV
+        shell: bash
+        run: |
+          mkdir -p "$EVIDENCE_DIR"
+          docker run --detach --name ingestion-clamav \
+            --publish 127.0.0.1:3310:3310 "$CLAMAV_IMAGE"
+          for _ in {1..60}; do
+            if [[ "$(docker inspect --format '{{.State.Health.Status}}' ingestion-clamav 2>/dev/null || true)" == "healthy" ]]; then
+              exit 0
+            fi
+            sleep 3
+          done
+          docker logs ingestion-clamav >"$EVIDENCE_DIR/clamav-startup.log" 2>&1 || true
+          exit 1
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: uv sync --locked
+      - name: Run migration, antivirus, and governance verification
+        working-directory: backend
+        run: |
+          PYTHONPATH=. uv run --locked python scripts/verify_ingestion_governance.py \
+            all --output "$EVIDENCE_DIR/governance.json"
+          PYTHONPATH=. uv run --locked python benchmarks/ingestion/run_benchmark.py \
+            --enforce-gates --output "$EVIDENCE_DIR/benchmark.json"
+      - name: Verify ClamAV outage fails closed and recovers
+        working-directory: backend
+        shell: bash
+        run: |
+          docker stop ingestion-clamav
+          PYTHONPATH=. uv run --locked python - <<'PY'
+          import asyncio
+          from app.config import settings
+          from app.ingestion.antivirus import AntivirusUnavailable, scan_with_clamav
+
+          settings.clamav_enabled = True
+          settings.clamav_host = "127.0.0.1"
+          settings.clamav_port = 3310
+
+          async def main():
+              try:
+                  await scan_with_clamav(b"anonymous outage check")
+              except AntivirusUnavailable:
+                  return
+              raise AssertionError("ClamAV outage did not fail closed")
+
+          asyncio.run(main())
+          PY
+          docker start ingestion-clamav
+          for _ in {1..60}; do
+            if [[ "$(docker inspect --format '{{.State.Health.Status}}' ingestion-clamav 2>/dev/null || true)" == "healthy" ]]; then
+              PYTHONPATH=. uv run --locked python scripts/verify_ingestion_governance.py \
+                antivirus --output "$EVIDENCE_DIR/antivirus-recovery.json"
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
+      - name: Record sanitized runtime identity
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$EVIDENCE_DIR"
+          docker image inspect "$CLAMAV_IMAGE" \
+            --format '{{json .RepoDigests}}' >"$EVIDENCE_DIR/clamav-image-digests.json" 2>/dev/null || true
+          docker inspect ingestion-clamav \
+            --format '{"status":"{{.State.Status}}","health":"{{.State.Health.Status}}"}' \
+            >"$EVIDENCE_DIR/clamav-health.json" 2>/dev/null || true
+      - name: Upload sanitized ingestion evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ingestion-governance-${{ github.run_id }}
+          path: ${{ github.workspace }}/.tmp/ingestion-governance/
+          if-no-files-found: error
+      - name: Remove antivirus container
+        if: always()
+        run: docker rm --force ingestion-clamav >/dev/null 2>&1 || true
+
+  fault-contracts:
+    name: Deterministic dependency and stream fault contracts
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.11.2
+          enable-cache: true
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: uv sync --locked
+      - name: Validate executable fault entry points
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          mapping = json.loads(
+              Path("infra/faults/wiremock/mappings/openai-compatible.json").read_text()
+          )
+          assert isinstance(mapping.get("mappings"), list)
+          assert mapping["mappings"], "WireMock fault mappings must not be empty"
+          PY
+          infra/scripts/run-fault-injection.sh \
+            --scenario redis-unavailable \
+            --command 'test "$FAULT_REDIS_URL" = "redis://127.0.0.1:1/0"'
+          infra/scripts/run-fault-injection.sh \
+            --scenario database-unavailable \
+            --command 'test "$FAULT_DATABASE_URL" = "postgresql+asyncpg://fault:fault@127.0.0.1:1/fault"'
+          infra/scripts/run-fault-injection.sh \
+            --scenario duplicate-request \
+            --command 'test "$FAULT_REQUEST_REPETITIONS" = "2" && test -n "$FAULT_IDEMPOTENCY_KEY"'
+          infra/scripts/run-fault-injection.sh \
+            --scenario sse-disconnect \
+            --command 'test "$FAULT_CLIENT_DISCONNECT_AFTER_EVENTS" = "1"'
+          infra/scripts/run-fault-injection.sh \
+            --scenario worker-crash \
+            --command 'test "$FAULT_WORKER_INTERRUPT_AFTER_HEARTBEATS" = "1"'
+          infra/scripts/run-fault-injection.sh \
+            --scenario clamav-unavailable \
+            --command 'test "$FAULT_CLAMAV_HOST" = "127.0.0.1" && test "$FAULT_CLAMAV_PORT" = "1"'
+          infra/scripts/run-fault-injection.sh \
+            --scenario version-switch-failure \
+            --command 'test "$FAULT_VERSION_SWITCH_ROLLBACK" = "1"'
+      - name: Run deterministic fault regressions
+        working-directory: backend
+        run: |
+          PYTHONPATH=. uv run --locked pytest -q \
+            tests/test_provider_resilience.py::ProviderResilienceTest::test_stream_never_replays_after_first_delta \
+            tests/test_chat_service_runtime.py::ChatServiceRuntimeTest::test_coordinator_replaces_provisional_body_when_persistence_fails \
+            tests/test_regenerate_and_jobs.py::GraphBuildEndpointTest::test_graph_build_marks_job_failed_when_enqueue_fails \
+            tests/test_it_service_agent.py::ItServiceAgentTest::test_stream_disconnect_persists_cancelled_state \
+            tests/test_it_service_agent.py::ItServiceAgentTest::test_running_run_can_be_cancelled_idempotently \
+            tests/test_observability.py::ObservabilityTest::test_rag_disconnect_records_sse_interruption
+
+  acceptance:
+    needs: [postgres-contracts, ingestion-governance, fault-contracts]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: rag-acceptance-${{ github.run_id }}
+      LLM_PROVIDER: dev
+      EMBEDDING_PROVIDER: dev
+      RERANK_PROVIDER: dev
+      VISION_PROVIDER: dev
+      OCR_PROVIDER: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend and browser dependencies
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start isolated acceptance stack
+        run: docker compose -f output/acceptance/docker-compose.yml up -d --build
+      - name: Wait for the application
+        shell: pwsh
+        run: |
+          $deadline = [DateTime]::UtcNow.AddMinutes(3)
+          do {
+            try {
+              $backend = Invoke-WebRequest -Uri http://127.0.0.1:8000/ready -TimeoutSec 5
+              $frontend = Invoke-WebRequest -Uri http://127.0.0.1:3000 -TimeoutSec 5
+              if ($backend.StatusCode -eq 200 -and $frontend.StatusCode -eq 200) { exit 0 }
+            } catch {}
+            Start-Sleep -Seconds 3
+          } until ([DateTime]::UtcNow -ge $deadline)
+          throw "Acceptance stack did not become ready"
+      - name: Run deterministic API acceptance
+        shell: pwsh
+        run: ./output/acceptance/run_api_acceptance.ps1
+      - name: Run browser acceptance
+        working-directory: frontend
+        run: npm run test:e2e
+      - name: Verify readiness fails closed and recovers across dependency outages
+        shell: bash
+        run: |
+          compose=(docker compose -f output/acceptance/docker-compose.yml)
+          assert_not_ready() {
+            local dependency="$1"
+            local status
+            for _ in {1..10}; do
+              status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 \
+                http://127.0.0.1:8000/ready || true)"
+              if [[ "$status" != "200" ]]; then
+                printf '%s outage correctly failed readiness with status %s\n' "$dependency" "$status"
+                return 0
+              fi
+              sleep 1
+            done
+            printf 'ERROR: /ready stayed healthy while %s was unavailable\n' "$dependency" >&2
+            return 1
+          }
+          wait_until_ready() {
+            local dependency="$1"
+            for _ in {1..30}; do
+              if curl --fail --silent --show-error --max-time 5 \
+                http://127.0.0.1:8000/ready >/dev/null; then
+                printf '%s recovery restored readiness\n' "$dependency"
+                return 0
+              fi
+              sleep 2
+            done
+            printf 'ERROR: /ready did not recover after %s restart\n' "$dependency" >&2
+            return 1
+          }
+          "${compose[@]}" stop redis
+          assert_not_ready redis
+          "${compose[@]}" start redis
+          wait_until_ready redis
+          "${compose[@]}" stop postgres
+          assert_not_ready postgres
+          "${compose[@]}" start postgres
+          wait_until_ready postgres
+      - name: Show acceptance logs on failure
+        if: failure()
+        run: docker compose -f output/acceptance/docker-compose.yml logs --no-color
+      - name: Remove isolated acceptance stack
+        if: always()
+        run: docker compose -f output/acceptance/docker-compose.yml down --volumes --remove-orphans

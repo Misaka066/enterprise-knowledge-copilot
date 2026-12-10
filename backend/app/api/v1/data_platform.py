@@ -1,0 +1,78 @@
+"""授权范围内的数据治理与不可变知识快照。"""
+import uuid
+from datetime import date, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import get_db
+from app.deps import accessible_kb_ids, get_current_user, require_kb_permission
+from app.models.evaluation_platform import KnowledgeSnapshot
+from app.models.user import User
+from app.services import data_platform_service as service
+
+router = APIRouter(prefix="/data", tags=["data-platform"])
+
+
+async def platform_user(user: User = Depends(get_current_user)) -> User:
+    if user.is_demo:
+        raise HTTPException(403, "demo_capability_denied")
+    return user
+
+
+class SnapshotCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    knowledge_base_id: uuid.UUID
+    name: str = Field(default="", max_length=200)
+    business_date: date | None = None
+
+
+class SnapshotOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    knowledge_base_id: uuid.UUID
+    name: str
+    business_date: date
+    manifest: dict
+    content_hash: str
+    status: str
+    created_at: datetime
+
+
+@router.get("/assets")
+@router.get("/governance")
+async def assets(request: Request, workspace_id: uuid.UUID | None = None, knowledge_base_id: uuid.UUID | None = None,
+                 q: str = Query(default="", max_length=200), limit: int = Query(default=100, ge=1, le=200),
+                 offset: int = Query(default=0, ge=0), governance_only: bool = False, user: User = Depends(platform_user), db: AsyncSession = Depends(get_db)):
+    scope = service.scoped_kbs(await accessible_kb_ids(user, db), workspace_id, knowledge_base_id)
+    return await service.list_assets(db, scope, q, limit, offset, governance_only or request.url.path.endswith("/governance"))
+
+
+@router.get("/jobs")
+async def jobs(workspace_id: uuid.UUID | None = None, knowledge_base_id: uuid.UUID | None = None,
+               limit: int = Query(default=100, ge=1, le=200), offset: int = Query(default=0, ge=0), user: User = Depends(platform_user), db: AsyncSession = Depends(get_db)):
+    scope = service.scoped_kbs(await accessible_kb_ids(user, db), workspace_id, knowledge_base_id)
+    return await service.list_data_jobs(db, scope, limit, offset)
+
+
+@router.post("/snapshots", response_model=SnapshotOut, status_code=201)
+async def create_snapshot(payload: SnapshotCreate, user: User = Depends(platform_user), db: AsyncSession = Depends(get_db)):
+    await require_kb_permission(payload.knowledge_base_id, user, db, levels=("owner",))
+    return await service.create_snapshot(db, payload.knowledge_base_id, user.id, payload.name, payload.business_date)
+
+
+@router.get("/snapshots", response_model=list[SnapshotOut])
+async def snapshots(knowledge_base_id: uuid.UUID, user: User = Depends(platform_user), db: AsyncSession = Depends(get_db)):
+    await require_kb_permission(knowledge_base_id, user, db, levels=("owner",))
+    rows = list(await db.scalars(select(KnowledgeSnapshot).where(KnowledgeSnapshot.knowledge_base_id == knowledge_base_id)
+        .order_by(KnowledgeSnapshot.created_at.desc()).limit(200)))
+    for row in rows:
+        try:
+            await service.validate_snapshot(db, row)
+        except ValueError:
+            row.status = "unavailable"
+    # Reporting availability never changes an immutable manifest.
+    await db.commit()
+    return rows

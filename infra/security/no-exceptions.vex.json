@@ -1,0 +1,8 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://example.invalid/ekc/no-exceptions",
+  "author": "ekc-release",
+  "timestamp": "2026-11-05T00:00:00Z",
+  "version": 1,
+  "statements": []
+}

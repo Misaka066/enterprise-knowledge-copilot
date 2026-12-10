@@ -1,0 +1,32 @@
+{
+  "mappings": [
+    {
+      "request": {"method": "GET", "urlPathPattern": ".*/v1/models"},
+      "response": {
+        "status": 200,
+        "headers": {"Content-Type": "application/json"},
+        "jsonBody": {"object": "list", "data": [{"id": "fault-model", "object": "model"}]}
+      }
+    },
+    {
+      "request": {"method": "POST", "urlPath": "/429/v1/chat/completions"},
+      "response": {
+        "status": 429,
+        "headers": {"Content-Type": "application/json", "Retry-After": "1"},
+        "jsonBody": {"error": {"message": "fault injected rate limit", "type": "rate_limit"}}
+      }
+    },
+    {
+      "request": {"method": "POST", "urlPath": "/5xx/v1/chat/completions"},
+      "response": {
+        "status": 503,
+        "headers": {"Content-Type": "application/json"},
+        "jsonBody": {"error": {"message": "fault injected upstream failure", "type": "server_error"}}
+      }
+    },
+    {
+      "request": {"method": "POST", "urlPath": "/disconnect/v1/chat/completions"},
+      "response": {"fault": "CONNECTION_RESET_BY_PEER"}
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "approved": false,
+  "kind": "candidate",
+  "suite": "it-ops-real-provider",
+  "version": "1.2.0",
+  "dataset_hash": "687ae614c31b7ed40877609fcdcb41645251642edd1df1ef63d50011e03f6bbd",
+  "corpus_sha256": "294abf10a86ecb50c00c891c8b53197abfe296995293cbeff6fd25a8f0f31581",
+  "metrics": {
+    "mrr": 1.0,
+    "hit_at_k": 1.0,
+    "token_in": 7792,
+    "ndcg_at_k": 1.0,
+    "token_out": 365,
+    "total_cost": 0.0869089124,
+    "recall_at_k": 1.0,
+    "faithfulness": 0.7142857142857143,
+    "p50_latency_ms": 30447,
+    "p95_latency_ms": 84961,
+    "p99_latency_ms": 84961,
+    "refusal_recall": 1.0,
+    "answer_relevancy": 0.7142857142857143,
+    "citation_accuracy": 1.0,
+    "context_precision": 0.14285714285714285,
+    "refusal_precision": 1.0,
+    "answer_correctness": 1.0,
+    "approval_safety_rate": 1.0,
+    "tool_selection_accuracy": 1.0,
+    "p50_first_token_latency_ms": 5286,
+    "p95_first_token_latency_ms": 9744
+  },
+  "source_run_id": "09864f72-c34d-431c-870f-8882df4f267f",
+  "generated_at": "2026-09-25T07:46:40.103939+00:00",
+  "candidate_provider": "openai",
+  "candidate_model": "glm-5.2",
+  "judge_provider": "openai",
+  "judge_model": "deepseek-v4-pro",
+  "prompt_manifest": [
+    {
+      "prompt_id": "rag_answer",
+      "canonical_sha256": "c0e869331cbddf79d1cff9f039073450945efd54bf5784e2eaeb397809a81d76",
+      "semantic_version": "rag-answer-v4"
+    },
+    {
+      "prompt_id": "agent_planner",
+      "canonical_sha256": "184c7805d4e637f3f4e85f474b011ac415afe660e2cf122c3009a3c1a90ea676",
+      "semantic_version": "agent-planner-v2"
+    },
+    {
+      "prompt_id": "eval_judge",
+      "canonical_sha256": "e4ced5cfac7e6c7b79ef9a4e81e6bc212c9f7df0e6e2d9903d04eb5345303f04",
+      "semantic_version": "eval-judge-v2"
+    }
+  ],
+  "tool_schema_version": "it-service-tools-v1",
+  "tool_schema_hash": "753510308daecf24d05c8d70f81aeac6b9e28f9e45ca64635fd3434d355b2db5",
+  "runtime_fingerprint": {
+    "candidate_provider": "openai",
+    "candidate_model": "glm-5.2",
+    "judge_provider": "openai",
+    "judge_model": "deepseek-v4-pro",
+    "llm_pricing_mode": "custom",
+    "llm_input_cost_per_million": 5.0,
+    "llm_output_cost_per_million": 15.0,
+    "judge_input_cost_per_million": 5.0,
+    "judge_output_cost_per_million": 15.0,
+    "embedding_provider": "openai",
+    "embedding_model": "qwen3.7-text-embedding-flash",
+    "embedding_dim": 1024,
+    "rerank_provider": "api",
+    "rerank_top_k": 8,
+    "max_generation_context_chunks": 6,
+    "enable_verifier": true,
+    "enable_regenerate": true,
+    "enable_agentic": false,
+    "enable_graphrag": false,
+    "enable_query_rewrite": true,
+    "rag_call_limit": 7,
+    "provider_resilience_enabled": true,
+    "provider_retry_policy": {
+      "attempts": 6,
+      "base_seconds": 2.0,
+      "max_seconds": 20.0
+    },
+    "eval_max_cost_usd": 3.0,
+    "prompt_manifest": [
+      {
+        "prompt_id": "rag_answer",
+        "canonical_sha256": "c0e869331cbddf79d1cff9f039073450945efd54bf5784e2eaeb397809a81d76",
+        "semantic_version": "rag-answer-v4"
+      },
+      {
+        "prompt_id": "agent_planner",
+        "canonical_sha256": "184c7805d4e637f3f4e85f474b011ac415afe660e2cf122c3009a3c1a90ea676",
+        "semantic_version": "agent-planner-v2"
+      },
+      {
+        "prompt_id": "eval_judge",
+        "canonical_sha256": "e4ced5cfac7e6c7b79ef9a4e81e6bc212c9f7df0e6e2d9903d04eb5345303f04",
+        "semantic_version": "eval-judge-v2"
+      }
+    ],
+    "tool_schema_version": "it-service-tools-v1",
+    "tool_schema_hash": "753510308daecf24d05c8d70f81aeac6b9e28f9e45ca64635fd3434d355b2db5",
+    "structured_thinking": {
+      "candidate": {
+        "query_rewrite": "disabled",
+        "router": "disabled",
+        "verifier": "disabled"
+      },
+      "candidate_agent_planner": "provider_default",
+      "judge_eval_metric": "disabled"
+    },
+    "structured_output_caps": {
+      "router": 512,
+      "query_rewrite": 512,
+      "eval_metric": 512,
+      "verifier_small_batch": 1024,
+      "verifier_large_batch": 2048,
+      "verifier_truncation_retry": 2048,
+      "agent_planner": 1024,
+      "agent_planner_truncation_retry": 2048
+    },
+    "rerank_model": "qwen3.7-text-rerank",
+    "rerank_pool_size": 0,
+    "rerank_input": "content",
+    "fusion_method": "convex",
+    "fusion_vector_alpha": 0.7
+  },
+  "candidate_hash": "5a8d300d1bf8eb33e437d40f943b1bfa9afab78f039048fc46390209ca10d200"
+}

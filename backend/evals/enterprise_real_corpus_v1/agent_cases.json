@@ -1,0 +1,7 @@
+[
+  {
+    "case_id": "ent-agent-01",
+    "question": "What is the minimum password length in GitLab Password Standards?",
+    "expected_tool": "search_knowledge"
+  }
+]

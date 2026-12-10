@@ -1,0 +1,211 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-ekc}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7@sha256:b6b6e3dc0c0952737748e55d5d885272840c7e42ba41ab1d5489f693419882f5
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  clamav:
+    image: ${CLAMAV_IMAGE:-clamav/clamav:stable-debian}
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    volumes:
+      - clamav-db:/var/lib/clamav
+
+  migrate:
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    build: ./backend
+    command: "true"
+    env_file: .env
+    environment:
+      RUN_MIGRATIONS: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - uploads:/data/uploads
+
+  backend:
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    build: ./backend
+    env_file: .env
+    environment:
+      PARSER_PROFILE: ${PARSER_PROFILE:-auto}
+      MINERU_ENABLED: ${MINERU_ENABLED:-false}
+      MINERU_SERVICE_URL: ${MINERU_SERVICE_URL:-http://mineru:8090}
+      MINERU_REQUEST_TIMEOUT_SECONDS: ${MINERU_REQUEST_TIMEOUT_SECONDS:-900}
+      LLM_PROVIDER: ${LLM_PROVIDER:-dev}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-dev}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-dev-embedding}
+      CLAMAV_ENABLED: "true"
+      CLAMAV_HOST: clamav
+      # 代码默认仅信任回环;compose 内 Prometheus 跨容器抓取需要显式信任桥接网段。
+      METRICS_TRUSTED_NETWORKS: ${METRICS_TRUSTED_NETWORKS:-["127.0.0.1/32","::1/128","172.16.0.0/12"]}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      clamav:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/data/uploads
+
+  worker:
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    build: ./backend
+    command: arq app.worker.settings.WorkerSettings
+    env_file: .env
+    environment:
+      PARSER_PROFILE: ${PARSER_PROFILE:-auto}
+      MINERU_ENABLED: ${MINERU_ENABLED:-false}
+      MINERU_SERVICE_URL: ${MINERU_SERVICE_URL:-http://mineru:8090}
+      MINERU_REQUEST_TIMEOUT_SECONDS: ${MINERU_REQUEST_TIMEOUT_SECONDS:-900}
+      LLM_PROVIDER: ${LLM_PROVIDER:-dev}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-dev}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-dev-embedding}
+      CLAMAV_ENABLED: "true"
+      CLAMAV_HOST: clamav
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      clamav:
+        condition: service_healthy
+    volumes:
+      - uploads:/data/uploads
+
+  evaluation-worker:
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    build: ./backend
+    command: arq app.worker.evaluation.WorkerSettings
+    env_file: .env
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-dev}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-dev}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-dev-embedding}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - uploads:/data/uploads
+
+  mineru:
+    build: ./mineru_service
+    profiles: ["mineru"]
+    environment:
+      MINERU_BACKEND: ${MINERU_BACKEND:-pipeline}
+      MINERU_REMOTE_URL: ${MINERU_REMOTE_URL:-}
+      MINERU_REMOTE_API_KEY: ${MINERU_REMOTE_API_KEY:-}
+      MINERU_MAX_CONCURRENT_JOBS: ${MINERU_MAX_CONCURRENT_JOBS:-1}
+      MINERU_MAX_PAGES_PER_DOCUMENT: ${MINERU_MAX_PAGES_PER_DOCUMENT:-500}
+      MINERU_ARTIFACT_TTL_SECONDS: ${MINERU_ARTIFACT_TTL_SECONDS:-3600}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - mineru-cache:/root/.cache
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-http://localhost:8000/api/v1}
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+  prometheus:
+    image: prom/prometheus:v2.54.1@sha256:f6639335d34a77d9d9db382b92eeb7fc00934be8eae81dbc03b31cfe90411a94
+    profiles: ["observability"]
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    depends_on:
+      - backend
+      - worker
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:11.1.4@sha256:886b56d5534e54f69a8cfcb4b8928da8fc753178a7a3d20c3f9b04b660169805
+    profiles: ["observability"]
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-before-production}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0@sha256:e13b6ed5cb929eeaee733479dce55e10eb3bc2e9c4586c705a4e8da41e5eacf5
+    profiles: ["observability"]
+    environment:
+      # Development only. production.yml and preflight.sh require an explicit
+      # real receiver before a release can proceed.
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-http://127.0.0.1:9/alerts}
+    entrypoint:
+      - /bin/sh
+      - -ec
+    command:
+      - |
+        escaped_url="$$(printf '%s' "$$ALERT_WEBHOOK_URL" | sed 's/[&|]/\\&/g')"
+        sed "s|__ALERT_WEBHOOK_URL__|$$escaped_url|g" /etc/alertmanager/alertmanager.yml.tmpl > /tmp/alertmanager.yml
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/alertmanager
+    volumes:
+      - ./infra/observability/alertmanager.yml.tmpl:/etc/alertmanager/alertmanager.yml.tmpl:ro
+      - alertmanager-data:/alertmanager
+
+volumes:
+  pgdata:
+  uploads:
+  prometheus-data:
+  grafana-data:
+  alertmanager-data:
+  mineru-cache:
+  clamav-db:

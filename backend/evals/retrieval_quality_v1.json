@@ -1,0 +1,125 @@
+{
+  "version": "rrf-unit-v1",
+  "cases": [
+    {
+      "query": "员工第一次使用 VPN 前需要做什么？",
+      "target_text": "员工首次使用企业 VPN 前必须完成多因素认证绑定。连续五次输入错误密码后，账号会锁定 30 分钟。",
+      "candidates": [
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000101",
+          "heading_path": "VPN 访问规则",
+          "content": "员工首次使用企业 VPN 前必须完成多因素认证绑定。连续五次输入错误密码后，账号会锁定 30 分钟。",
+          "vector_rank": 1,
+          "vector_score": 0.94,
+          "keyword_rank": 1,
+          "keyword_score": 0.96
+        },
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000102",
+          "heading_path": "故障处理",
+          "content": "无法连接 VPN 时，应先确认网络连通性和多因素认证状态。",
+          "vector_rank": 2,
+          "vector_score": 0.83,
+          "keyword_rank": 2,
+          "keyword_score": 0.61
+        }
+      ]
+    },
+    {
+      "query": "VPN 无法连接时应该怎样排查？",
+      "target_text": "无法连接 VPN 时，应先确认网络连通性和多因素认证状态；问题仍未恢复时，创建 IT 服务台工单并附上发生时间和错误提示。",
+      "candidates": [
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000102",
+          "heading_path": "故障处理",
+          "content": "无法连接 VPN 时，应先确认网络连通性和多因素认证状态；问题仍未恢复时，创建 IT 服务台工单并附上发生时间和错误提示。",
+          "vector_rank": 1,
+          "vector_score": 0.95,
+          "keyword_rank": 1,
+          "keyword_score": 0.98
+        },
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000103",
+          "heading_path": "服务承诺",
+          "content": "高优先级 VPN 故障的首次响应时间为 15 分钟，普通优先级为 4 小时。",
+          "vector_rank": 2,
+          "vector_score": 0.70,
+          "keyword_rank": 2,
+          "keyword_score": 0.52
+        }
+      ]
+    },
+    {
+      "query": "高优先级 VPN 故障多久首次响应？",
+      "target_text": "高优先级 VPN 故障的首次响应时间为 15 分钟，普通优先级为 4 小时。",
+      "candidates": [
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000103",
+          "heading_path": "服务承诺",
+          "content": "高优先级 VPN 故障的首次响应时间为 15 分钟，普通优先级为 4 小时。",
+          "vector_rank": 2,
+          "vector_score": 0.86,
+          "keyword_rank": 1,
+          "keyword_score": 0.99
+        },
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000101",
+          "heading_path": "VPN 访问规则",
+          "content": "员工首次使用企业 VPN 前必须完成多因素认证绑定。连续五次输入错误密码后，账号会锁定 30 分钟。",
+          "vector_rank": 1,
+          "vector_score": 0.88,
+          "keyword_rank": 2,
+          "keyword_score": 0.57
+        }
+      ]
+    },
+    {
+      "query": "VPN 可以报销吗？",
+      "expected_outcome": "refusal",
+      "candidates": [
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000104",
+          "heading_path": "VPN 用途",
+          "content": "VPN 通过加密隧道保护设备与网络服务之间的流量，可在授权时访问内部服务。",
+          "vector_rank": 1,
+          "vector_score": 0.89,
+          "keyword_rank": 1,
+          "keyword_score": 0.92
+        },
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000105",
+          "heading_path": "差旅制度",
+          "content": "差旅费用按制度提交报销申请。",
+          "vector_rank": 2,
+          "vector_score": 0.42,
+          "keyword_rank": 2,
+          "keyword_score": 0.41
+        }
+      ]
+    },
+    {
+      "query": "高优先级 VPN 故障按什么优先级处理，首次响应多久？",
+      "target_text": "影响多人或阻断关键业务的高优先级 VPN 故障按 P1 处理，首次响应时间为 15 分钟。",
+      "candidates": [
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000106",
+          "heading_path": "服务响应",
+          "content": "影响多人或阻断关键业务的高优先级 VPN 故障按 P1 处理，首次响应时间为 15 分钟。",
+          "vector_rank": 1,
+          "vector_score": 0.93,
+          "keyword_rank": 1,
+          "keyword_score": 0.97
+        },
+        {
+          "chunk_id": "00000000-0000-0000-0000-000000000107",
+          "heading_path": "旧版服务响应",
+          "content": "高优先级 VPN 故障按 P2 处理，首次响应时间为 30 分钟。",
+          "vector_rank": 2,
+          "vector_score": 0.86,
+          "keyword_rank": 2,
+          "keyword_score": 0.80
+        }
+      ]
+    }
+  ]
+}

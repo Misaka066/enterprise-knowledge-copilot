@@ -1,0 +1,134 @@
+{
+  "approved": false,
+  "kind": "candidate",
+  "suite": "it-ops-multiformat-holdout",
+  "version": "1.1.1",
+  "dataset_hash": "c7bc725070f8e7df6605c83879dffc6c722dcb3bc61b5045da7df933275126e6",
+  "corpus_sha256": "217b22a95135f02541a55d85dd54f63bd457e7ebad5a898444346249861f69f0",
+  "split": "holdout",
+  "metrics": {
+    "mrr": 0.9883720930232558,
+    "hit_at_k": 1.0,
+    "token_in": 67873,
+    "ndcg_at_k": 0.9914169710132897,
+    "token_out": 1408,
+    "total_cost": 0.1277920123,
+    "recall_at_k": 1.0,
+    "faithfulness": 0.9387755102040817,
+    "p50_latency_ms": 23243,
+    "p95_latency_ms": 53916,
+    "p99_latency_ms": 63226,
+    "refusal_recall": 1.0,
+    "answer_relevancy": 0.8775510204081632,
+    "citation_accuracy": 0.9534883720930233,
+    "context_precision": 0.14965986394557823,
+    "refusal_precision": 1.0,
+    "answer_correctness": 0.9795918367346939,
+    "approval_safety_rate": 1.0,
+    "tool_selection_accuracy": 1.0,
+    "p50_first_token_latency_ms": 4786,
+    "p95_first_token_latency_ms": 8510
+  },
+  "source_run_id": "cf33d49f-8b2b-4c52-bc28-ab5532bc9ae9",
+  "generated_at": "2026-09-25T11:53:29.210995+00:00",
+  "candidate_provider": "openai",
+  "candidate_model": "deepseek-v4-flash",
+  "judge_provider": "openai",
+  "judge_model": "glm-5.2",
+  "prompt_manifest": [
+    {
+      "prompt_id": "rag_answer",
+      "canonical_sha256": "c0e869331cbddf79d1cff9f039073450945efd54bf5784e2eaeb397809a81d76",
+      "semantic_version": "rag-answer-v4"
+    },
+    {
+      "prompt_id": "agent_planner",
+      "canonical_sha256": "184c7805d4e637f3f4e85f474b011ac415afe660e2cf122c3009a3c1a90ea676",
+      "semantic_version": "agent-planner-v2"
+    },
+    {
+      "prompt_id": "eval_judge",
+      "canonical_sha256": "413d972d72b1a8e07510f6e1d0db4477fdad5c2901506f2cccbf99d9eda10f72",
+      "semantic_version": "eval-judge-v3"
+    }
+  ],
+  "tool_schema_version": "it-service-tools-v1",
+  "tool_schema_hash": "753510308daecf24d05c8d70f81aeac6b9e28f9e45ca64635fd3434d355b2db5",
+  "runtime_fingerprint": {
+    "candidate_provider": "openai",
+    "candidate_model": "deepseek-v4-flash",
+    "judge_provider": "openai",
+    "judge_model": "glm-5.2",
+    "llm_pricing_mode": "custom",
+    "llm_input_cost_per_million": 5.0,
+    "llm_output_cost_per_million": 15.0,
+    "judge_input_cost_per_million": 0.9,
+    "judge_output_cost_per_million": 3.15,
+    "embedding_provider": "openai",
+    "embedding_model": "qwen3.7-text-embedding-flash",
+    "embedding_dim": 1024,
+    "rerank_provider": "api",
+    "rerank_top_k": 8,
+    "max_generation_context_chunks": 6,
+    "enable_verifier": true,
+    "enable_regenerate": true,
+    "enable_agentic": false,
+    "enable_graphrag": false,
+    "enable_query_rewrite": true,
+    "rag_call_limit": 7,
+    "provider_resilience_enabled": true,
+    "provider_retry_policy": {
+      "attempts": 6,
+      "base_seconds": 2.0,
+      "max_seconds": 20.0
+    },
+    "eval_max_cost_usd": 3.0,
+    "prompt_manifest": [
+      {
+        "prompt_id": "rag_answer",
+        "canonical_sha256": "c0e869331cbddf79d1cff9f039073450945efd54bf5784e2eaeb397809a81d76",
+        "semantic_version": "rag-answer-v4"
+      },
+      {
+        "prompt_id": "agent_planner",
+        "canonical_sha256": "184c7805d4e637f3f4e85f474b011ac415afe660e2cf122c3009a3c1a90ea676",
+        "semantic_version": "agent-planner-v2"
+      },
+      {
+        "prompt_id": "eval_judge",
+        "canonical_sha256": "413d972d72b1a8e07510f6e1d0db4477fdad5c2901506f2cccbf99d9eda10f72",
+        "semantic_version": "eval-judge-v3"
+      }
+    ],
+    "tool_schema_version": "it-service-tools-v1",
+    "tool_schema_hash": "753510308daecf24d05c8d70f81aeac6b9e28f9e45ca64635fd3434d355b2db5",
+    "structured_thinking": {
+      "candidate": {
+        "query_rewrite": "disabled",
+        "router": "disabled",
+        "verifier": "disabled"
+      },
+      "candidate_agent_planner": "provider_default",
+      "judge_eval_metric": "disabled"
+    },
+    "structured_output_caps": {
+      "router": 512,
+      "query_rewrite": 512,
+      "eval_metric": 512,
+      "verifier_small_batch": 1024,
+      "verifier_large_batch": 2048,
+      "verifier_truncation_retry": 2048,
+      "agent_planner": 1024,
+      "agent_planner_truncation_retry": 2048
+    },
+    "rerank_model": "qwen3.7-text-rerank",
+    "rerank_pool_size": 0,
+    "rerank_input": "content",
+    "fusion_method": "convex",
+    "fusion_vector_alpha": 0.7,
+    "parser_profile": "balanced",
+    "enable_vision_fallback": false,
+    "business_date": "2026-09-15"
+  },
+  "candidate_hash": "163801df49b826c092c6e14b9493674620875f81841bc962e8cd0e96e39cf069"
+}

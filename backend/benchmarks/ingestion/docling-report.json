@@ -1,0 +1,62 @@
+{
+  "benchmark_version": "ingestion-benchmark-v1",
+  "fixture_count": 30,
+  "local": {
+    "pii": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "quality_outcomes": {
+      "passed": 18,
+      "failed": 5,
+      "degraded": 1
+    },
+    "malformed_rejected": 6,
+    "malformed_total": 6,
+    "pdf_docx_p95_seconds": 0.045024
+  },
+  "outcomes": {
+    "text-clean.txt": "passed",
+    "text-phone.txt": "passed",
+    "text-id.txt": "passed",
+    "text-bank.txt": "passed",
+    "text-email-ip.md": "passed",
+    "text-numeric.txt": "failed",
+    "text-duplicate.md": "passed",
+    "text-long-no-heading.txt": "degraded",
+    "pdf-native.pdf": "passed",
+    "pdf-multipage.pdf": "failed",
+    "pdf-header-footer.pdf": "failed",
+    "pdf-table.pdf": "passed",
+    "pdf-phone.pdf": "failed",
+    "pdf-page-number-only.pdf": "failed",
+    "pdf-garbled.pdf": "passed",
+    "pdf-long.pdf": "passed",
+    "docx-order.docx": "passed",
+    "docx-merged.docx": "passed",
+    "docx-long-table.docx": "passed",
+    "docx-pii.docx": "passed",
+    "docx-table-10.docx": "passed",
+    "docx-table-20.docx": "passed",
+    "docx-table-40.docx": "passed",
+    "docx-paragraphs.docx": "passed",
+    "bad-pdf.pdf": "rejected",
+    "bad-docx.docx": "rejected",
+    "bad-image.png": "rejected",
+    "encrypted-placeholder.pdf": "rejected",
+    "empty.txt": "rejected",
+    "binary-text.txt": "rejected"
+  },
+  "docling": {
+    "documents": 16,
+    "successes": 16,
+    "failure_rate": 0.0,
+    "table_detection_recall": 0.875,
+    "table_cell_f1": null,
+    "reading_order_accuracy": 0.0,
+    "provenance_coverage": 0.4375,
+    "p95_seconds": 3.33
+  },
+  "docling_eligible": false
+}

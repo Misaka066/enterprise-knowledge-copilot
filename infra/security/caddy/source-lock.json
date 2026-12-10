@@ -1,0 +1,36 @@
+{
+  "caddy_version": "2.11.7",
+  "caddy_source_url": "https://github.com/caddyserver/caddy/archive/refs/tags/v2.11.7.tar.gz",
+  "caddy_source_sha256": "86e39de5fa0bc433a9cd574a00e7751059903401f3389c61f8937fd0ad0180f5",
+  "go_builder": "golang:1.26.10-alpine@sha256:a2012b4a1d1f9f7e9f44e0d39b805a901e856b1dd80b4e6ee4338db547050308",
+  "runtime_base": "caddy:2.11.7-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5",
+  "security_modules": {
+    "golang.org/x/net": "v0.62.0",
+    "golang.org/x/crypto": "v0.58.1-0.20261009181718-2f1f834330b2",
+    "github.com/go-jose/go-jose/v4": "v4.1.6"
+  },
+  "go_jose_v3": {
+    "upstream_version": "v3.0.5",
+    "official_patch_commit": "a0111f82742fa92bceec9ede40845e73319e6230",
+    "backported_functions": [
+      "rawJSONWebKey.rsaPublicKey",
+      "rawJSONWebKey.rsaPrivateKey",
+      "JSONWebKey.unmarshalJSON",
+      "rawHeader.getEPK",
+      "rawHeader.sanitized",
+      "rawJSONWebSignature.sanitized"
+    ],
+    "rsa_modulus_bits_default": 4096,
+    "module_version_metadata_preserved": true,
+    "independent_vex_review_required": true,
+    "private_header_rejection": true,
+    "v3_parsing_api_preserved": true,
+    "in_build_vendored_regression_tests": true
+  },
+  "files": {
+    "go-jose-v3-rsa.patch": "6558bac160675e8780c9751194c88384398142f8560c85804da07c8677d4d553",
+    "go-jose-v3-rsa_test.go": "ea94da9ac5f9f9870fe082b4ee866a920ea15b59b34afc1cbca41199172f1dae",
+    "go.mod": "6004c74e453f103c1e3ab8dc00884cb783286dbc974f5c9625b6350ba425101e",
+    "go.sum": "6d59095cf4f8ff69babf998f9b04a11a19aa964a1d5c0b27a4a00518cbdc5aeb"
+  }
+}

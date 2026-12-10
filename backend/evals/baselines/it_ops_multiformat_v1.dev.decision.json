@@ -1,0 +1,8 @@
+{
+  "decision": "approved",
+  "reviewer": "owner",
+  "decided_at": "2026-09-25T12:21:12+00:00",
+  "candidate_hash": "2479025202b669ce77e64e9caf7331c96ef5d9daefefbcfe011952e636e3937f",
+  "source_run_id": "8323f41a-af6a-40fa-b872-ec3bc071a330",
+  "notes": "owner 2026-09-25 在对话中答复“批准候选并收紧”。此前报告列出：套件 1.0.0 → 1.1.1（参考答案与评分规则分开，结构化评分规则 required/optional/forbidden，拒答题参考答案改写为拒答本身，数据集哈希改变）；answer correctness judge 由 eval-judge-v2 改为 v3（按评分规则判定，拒答题附加拒答规则，prompt_manifest 改变，与上一版基线不可自动比对）；逐条复核见 output/real-eval/20260925T102840Z-3cfaf598a62e-rubric-111-candidates/review-notes.md（Claude 代做），报告建议两个候选都批准，owner 未另附言，按报告全部接受。与受保护基线 5b2bdba4 对照：answer_correctness 0.990 持平且逐题相同（唯一的 0 为 mf-dev-d09-5，漏答部门负责人审批，判 0 正确）、refusal_recall 1.0、citation 0.978 → 0.982、faithfulness 0.884 → 0.874、成本 0.240 → 0.244、p95 31.5 → 34.5 s。需复核的 19 条全部同意 Judge。证据：…/evidence/gen-dev/。"
+}

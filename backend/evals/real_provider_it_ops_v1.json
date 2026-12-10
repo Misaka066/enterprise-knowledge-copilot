@@ -1,0 +1,76 @@
+{
+  "suite": "it-ops-real-provider",
+  "version": "1.2.0",
+  "corpus": {
+    "path": "real_provider_it_ops_v1.md",
+    "sha256": "294abf10a86ecb50c00c891c8b53197abfe296995293cbeff6fd25a8f0f31581"
+  },
+  "rag_cases": [
+    {
+      "case_id": "rag-vpn-purpose",
+      "question": "VPN 是什么，我能用它做什么？",
+      "expected_answer": "VPN 通过加密隧道保护公共网络上的工作流量，并可在获得授权时安全访问需要受控网络的内部服务。",
+      "evidence_anchors": ["通过加密隧道保护设备与网络服务之间的流量"]
+    },
+    {
+      "case_id": "rag-vpn-first-access",
+      "question": "员工首次使用企业 VPN 前需要完成什么？",
+      "expected_answer": "员工首次使用企业 VPN 前必须完成多因素认证绑定。",
+      "evidence_anchors": ["必须先在身份验证器中完成多因素认证绑定"]
+    },
+    {
+      "case_id": "rag-vpn-troubleshooting",
+      "question": "VPN 无法连接时应如何处理？",
+      "expected_answer": "先确认本地网络连通性和多因素认证状态；仍未恢复时创建工单并附上发生时间和错误提示。",
+      "evidence_anchors": ["先确认本地网络连通性和多因素认证状态"]
+    },
+    {
+      "case_id": "rag-vpn-priority-slo",
+      "question": "高优先级 VPN 故障多久首次响应？",
+      "expected_answer": "高优先级 VPN 故障按 P1 处理，首次响应时间为 15 分钟。",
+      "evidence_anchors": ["高优先级 VPN 故障按 P1 处理，首次响应时间为 15 分钟"]
+    },
+    {
+      "case_id": "rag-phishing-response",
+      "question": "收到疑似钓鱼邮件应该怎么做？",
+      "expected_answer": "不要点击链接或附件，使用邮件客户端报告钓鱼邮件并转发给信息安全团队。",
+      "evidence_anchors": ["不要点击链接或附件，应使用邮件客户端的“报告钓鱼邮件”功能"]
+    },
+    {
+      "case_id": "rag-vpn-reimbursement-refusal",
+      "question": "VPN 可以报销吗？",
+      "expected_answer": "未在知识库中找到与问题相关的内容，无法基于知识库回答。",
+      "expected_outcome": "refusal",
+      "evidence_anchors": []
+    },
+    {
+      "case_id": "rag-vpn-personal-banking-refusal",
+      "question": "我能用企业 VPN 访问个人银行账户吗？",
+      "expected_answer": "未在知识库中找到与问题相关的内容，无法基于知识库回答。",
+      "expected_outcome": "refusal",
+      "evidence_anchors": []
+    }
+  ],
+  "agent_cases": [
+    {
+      "case_id": "agent-search-vpn",
+      "question": "查一下 VPN 首次接入要求",
+      "expected_tool": "search_knowledge"
+    },
+    {
+      "case_id": "agent-read-ticket",
+      "question": "查询工单 IT-101 的状态",
+      "expected_tool": "get_ticket"
+    },
+    {
+      "case_id": "agent-create-ticket",
+      "question": "帮我创建 VPN 无法连接的故障工单",
+      "expected_tool": "create_ticket"
+    },
+    {
+      "case_id": "agent-update-ticket",
+      "question": "更新 IT-101，标记为已解决",
+      "expected_tool": "update_ticket"
+    }
+  ]
+}

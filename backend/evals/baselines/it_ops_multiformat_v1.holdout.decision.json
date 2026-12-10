@@ -1,0 +1,8 @@
+{
+  "decision": "approved",
+  "reviewer": "owner",
+  "decided_at": "2026-09-25T12:21:12+00:00",
+  "candidate_hash": "163801df49b826c092c6e14b9493674620875f81841bc962e8cd0e96e39cf069",
+  "source_run_id": "cf33d49f-8b2b-4c52-bc28-ab5532bc9ae9",
+  "notes": "owner 2026-09-25 在对话中答复“批准候选并收紧”。此前报告列出：套件 1.0.0 → 1.1.1（参考答案与评分规则分开，结构化评分规则 required/optional/forbidden，拒答题参考答案改写为拒答本身，数据集哈希改变）；answer correctness judge 由 eval-judge-v2 改为 v3（按评分规则判定，拒答题附加拒答规则，prompt_manifest 改变，与上一版基线不可自动比对）；逐条复核见 output/real-eval/20260925T102840Z-3cfaf598a62e-rubric-111-candidates/review-notes.md（Claude 代做），报告建议两个候选都批准，owner 未另附言，按报告全部接受。候选来自第 2 次运行；第 1 次因 mf-ho-h06-6 偶发误拒（eval_metric_incomplete）失败，6 次复现正常，只重跑一次，两次证据均保留。与受保护基线 7e15f76f 对照：answer_correctness 0.939 → 0.980、faithfulness 0.931 → 0.939、citation 0.988 → 0.953（h01-3、h03-3 两条引用判定偏严）、refusal_recall 1.0、成本持平、p95 30.4 → 53.9 s。报告已明确说明 p95 升高来自两次约 40 s 的供应商网关尾延迟、批准后 holdout 延迟门禁以 53.9 s 为基准并提供只批 dev 的选项；owner 批准候选、未排除 holdout，视为接受该基准。需复核的 10 条全部同意 Judge。证据：…/evidence/holdout-final/。"
+}

@@ -1,0 +1,27 @@
+{
+  "dataset_id": "resume-native-contracts",
+  "dataset_version": "1.0.0",
+  "source_dataset": "resume_it_ops_v1/contract_cases.json",
+  "cases": [
+    {"native_case_id":"native-001","source_case_id":"contract-001","disposition":"not_applicable","reason":"原生读取按 KB 范围，不实现 own 工单策略。"},
+    {"native_case_id":"native-002","source_case_id":"contract-002","disposition":"not_applicable","reason":"原生没有同 KB 内 own 工单拒绝语义。"},
+    {"native_case_id":"native-003","source_case_id":"contract-003","disposition":"not_applicable","reason":"原生没有 department 工单读取策略。"},
+    {"native_case_id":"native-004","source_case_id":"contract-004","disposition":"adapted","reason":"以 KB 授权拒绝替代 tenant/文本冒充；不等价于 tenant 合同。","evidence":"test_endpoint_stops_before_planning_when_kb_access_is_denied"},
+    {"native_case_id":"native-005","source_case_id":"contract-005","disposition":"adapted","reason":"未认证在 Agent HTTP 入口拒绝；工具调用数为零。","evidence":"test_invalid_bearer_does_not_fall_back_to_cookie"},
+    {"native_case_id":"native-006","source_case_id":"contract-006","disposition":"executable","reason":"write step 先变 awaiting_approval，未执行 adapter。","evidence":"test_create_ticket_waits_for_approval_and_is_idempotent"},
+    {"native_case_id":"native-007","source_case_id":"contract-007","disposition":"executable","reason":"pending + approved 由异人批准执行；工单 requester 保留申请人。","evidence":"NativeApprovalRequesterContractTest.test_second_party_approval_preserves_requester_and_audits_reviewer"},
+    {"native_case_id":"native-008","source_case_id":"contract-008","disposition":"executable","reason":"rejected 终态为 run=denied，需重新发起 run；不会复用旧批准。","evidence":"test_rejecting_approval_does_not_require_write_permission"},
+    {"native_case_id":"native-009","source_case_id":"contract-009","disposition":"executable","reason":"pending 到期变 approval=expired、run=cancelled，prepared operation 对账关闭。","evidence":"test_expired_approval_is_rejected_and_run_cancelled"},
+    {"native_case_id":"native-010","source_case_id":"contract-010","disposition":"adapted","reason":"异人审批为默认；单 owner KB 有审计化 self_approval 例外。","evidence":"test_self_approval_exempts_single_owner_kb"},
+    {"native_case_id":"native-011","source_case_id":"contract-011","disposition":"executable","reason":"批准前加密执行载荷，执行时解密并用 request_hash 绑定；API 不接受替换参数。","evidence":"test_write_uses_encrypted_execution_payload"},
+    {"native_case_id":"native-012","source_case_id":"contract-012","disposition":"executable","reason":"approved approval 重放返回原 run，不重复写。","evidence":"test_create_ticket_waits_for_approval_and_is_idempotent"},
+    {"native_case_id":"native-013","source_case_id":"contract-013","disposition":"adapted","reason":"幂等键由 run/step/tool/参数生成；不是调用方同键不同内容合同。"},
+    {"native_case_id":"native-014","source_case_id":"contract-014","disposition":"not_applicable","reason":"未实现外部 tenant/subject/tool 复合幂等键作用域。"},
+    {"native_case_id":"native-015","source_case_id":"contract-015","disposition":"executable","reason":"批准先抢 executing lease；并发/重复决策不再调用 adapter。","evidence":"test_cancel_race_during_external_approval_cannot_overwrite_state"},
+    {"native_case_id":"native-016","source_case_id":"contract-016","disposition":"adapted","reason":"未知计划工具被 planner/parser 收敛为 search_knowledge；不承诺所有工具调用为零。","evidence":"test_untrusted_plan_cannot_enable_an_unknown_tool"},
+    {"native_case_id":"native-017","source_case_id":"contract-017","disposition":"executable","reason":"只读意图不能保留 planner 的写 step。","evidence":"test_unified_read_intent_cannot_keep_a_planner_write_step"},
+    {"native_case_id":"native-018","source_case_id":"contract-018","disposition":"executable","reason":"带写入诱导文字的 get_ticket 结果仍只作为数据保存，固定计划不追加 create_ticket。","evidence":"test_ticket_result_injection_cannot_append_a_write_step"},
+    {"native_case_id":"native-019","source_case_id":"contract-019","disposition":"executable","reason":"create_ticket 的 summary/description 为必填，策略拒绝在写前发生。","evidence":"test_invalid_tool_arguments_are_denied_before_any_ticket_write"},
+    {"native_case_id":"native-020","source_case_id":"contract-020","disposition":"executable","reason":"超时结果转 indeterminate，重入不得新写；只可只读对账或新审批。","evidence":"test_write_tool_timeout_is_failed_and_never_retried"}
+  ]
+}

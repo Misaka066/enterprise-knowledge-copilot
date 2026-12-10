@@ -1,0 +1,13 @@
+{
+ admin 0.0.0.0:2019
+}
+https://rehearsal.local {
+ tls internal
+ @api path /api/v1/* /health /ready
+ handle @api {
+  reverse_proxy __BACKEND_UPSTREAM__:8000
+ }
+ handle {
+  reverse_proxy __FRONTEND_UPSTREAM__:3000
+ }
+}

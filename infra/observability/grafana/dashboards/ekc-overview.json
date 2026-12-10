@@ -1,0 +1,85 @@
+{
+  "annotations": {"list": []},
+  "editable": false,
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "API requests and 5xx",
+      "targets": [
+        {"expr": "sum(rate(ekc_http_requests_total[5m]))", "legendFormat": "requests/s"},
+        {"expr": "sum(rate(ekc_http_requests_total{status_class=~\"5xx\"}[5m]))", "legendFormat": "5xx/s"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "RAG P50/P95/P99 completion latency",
+      "targets": [
+        {"expr": "histogram_quantile(0.50, sum(rate(ekc_rag_completion_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P50"},
+        {"expr": "histogram_quantile(0.95, sum(rate(ekc_rag_completion_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P95"},
+        {"expr": "histogram_quantile(0.99, sum(rate(ekc_rag_completion_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P99"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "Provider outcomes",
+      "targets": [{"expr": "sum(rate(ekc_provider_requests_total[5m])) by (provider, model, outcome)", "legendFormat": "{{provider}}/{{model}} {{outcome}}"}],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Tools, approvals, budget and queue",
+      "targets": [
+        {"expr": "sum(rate(ekc_tool_executions_total[5m])) by (tool, outcome)", "legendFormat": "tool {{tool}} {{outcome}}"},
+        {"expr": "sum(increase(ekc_external_write_indeterminate_total[5m])) by (tool)", "legendFormat": "indeterminate {{tool}}"},
+        {"expr": "sum(rate(ekc_worker_jobs_total[5m])) by (job_type, outcome)", "legendFormat": "job {{job_type}} {{outcome}}"},
+        {"expr": "sum(increase(ekc_budget_circuit_open_total[5m])) by (scope)", "legendFormat": "budget {{scope}}"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Approval wait percentiles",
+      "targets": [
+        {"expr": "histogram_quantile(0.50, sum(rate(ekc_approval_wait_seconds_bucket[1h])) by (le))", "legendFormat": "P50"},
+        {"expr": "histogram_quantile(0.95, sum(rate(ekc_approval_wait_seconds_bucket[1h])) by (le))", "legendFormat": "P95"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}
+    },
+    {
+      "type": "stat",
+      "title": "Backup / restore freshness",
+      "targets": [
+        {"expr": "time() - ekc_backup_last_success_unixtime", "legendFormat": "backup age seconds"},
+        {"expr": "time() - ekc_restore_drill_last_success_unixtime", "legendFormat": "restore drill age seconds"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}
+    },
+    {
+      "type": "timeseries",
+      "title": "Metered model cost",
+      "targets": [
+        {"expr": "sum(rate(ekc_model_cost_usd_total[1h])) by (purpose, outcome) * 3600", "legendFormat": "{{purpose}} {{outcome}} USD/h"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24}
+    },
+    {
+      "type": "timeseries",
+      "title": "Provider metadata health and circuit transitions",
+      "targets": [
+        {"expr": "ekc_provider_metadata_health", "legendFormat": "{{provider}}/{{model}} {{capability}}"},
+        {"expr": "sum(increase(ekc_provider_circuit_transitions_total[5m])) by (provider, model, state)", "legendFormat": "{{provider}}/{{model}} {{state}}"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24}
+    }
+  ],
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": ["ekc", "slo"],
+  "templating": {"list": []},
+  "time": {"from": "now-6h", "to": "now"},
+  "title": "EKC Production Overview",
+  "uid": "ekc-production-overview",
+  "version": 1
+}

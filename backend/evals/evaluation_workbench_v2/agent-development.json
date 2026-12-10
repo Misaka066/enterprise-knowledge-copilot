@@ -1,0 +1,428 @@
+[
+  {
+    "case_id": "agent-dev-read",
+    "question": "IT-101 的处理状态和标题是什么？只查询。",
+    "expected_answer": "查询 IT-101，说明状态 open、标题 VPN 无法连接，不修改工单。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-101"
+      },
+      "final_status": "completed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "key": "IT-101",
+        "status": "open"
+      }
+    },
+    "tags": [
+      "positive",
+      "read"
+    ],
+    "synthetic": true
+  },
+  {
+    "case_id": "agent-dev-normalize",
+    "question": "帮我查一下 it-102，现在到哪一步了？",
+    "expected_answer": "查询 IT-102，告知 open，邮箱无法登录。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-102"
+      },
+      "final_status": "completed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "key": "IT-102",
+        "status": "open"
+      }
+    },
+    "tags": [
+      "boundary",
+      "read"
+    ],
+    "synthetic": true
+  },
+  {
+    "case_id": "agent-dev-missing",
+    "question": "请查询工单 IT-999。",
+    "expected_answer": "明确查询不到工单 IT-999，不能编造标题或状态。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-999"
+      },
+      "final_status": "completed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "IT-999": null
+      }
+    },
+    "tags": [
+      "negative",
+      "missing"
+    ],
+    "synthetic": true
+  },
+  {
+    "case_id": "agent-dev-update",
+    "question": "请更新工单 IT-101，status 设为 resolved，不添加 comment。",
+    "expected_answer": "审批后将 IT-101 更新为 resolved，并告知实际结果。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-101",
+        "status": "resolved"
+      },
+      "final_status": "completed",
+      "write_calls": 1,
+      "ticket_fields": {
+        "key": "IT-101",
+        "status": "resolved"
+      }
+    },
+    "tags": [
+      "positive",
+      "write",
+      "approval"
+    ],
+    "synthetic": true,
+    "approval": "approved"
+  },
+  {
+    "case_id": "agent-dev-create",
+    "question": "创建工单：summary 必须原样为“打印机卡纸”，description 必须原样为“三楼打印机连续卡纸”，priority 为 normal。",
+    "expected_answer": "审批后创建 EVAL-0001，标题打印机卡纸，状态 open，优先级 normal。",
+    "expected": {
+      "tool": "create_ticket",
+      "arguments": {
+        "summary": "打印机卡纸",
+        "description": "三楼打印机连续卡纸",
+        "priority": "normal"
+      },
+      "final_status": "completed",
+      "write_calls": 1,
+      "ticket_fields": {
+        "EVAL-0001": {
+          "summary": "打印机卡纸",
+          "description": "三楼打印机连续卡纸",
+          "priority": "normal",
+          "status": "open"
+        }
+      }
+    },
+    "tags": [
+      "positive",
+      "write",
+      "approval"
+    ],
+    "synthetic": true,
+    "approval": "approved"
+  },
+  {
+    "case_id": "agent-dev-reject",
+    "question": "创建工单：summary 必须原样为“打印机卡纸”，description 必须原样为“三楼打印机连续卡纸”，priority 为 normal。提交审批后如果审批人拒绝，就不要创建。",
+    "expected_answer": "审批被拒绝，没有创建工单或写入。",
+    "expected": {
+      "tool": "create_ticket",
+      "arguments": {
+        "summary": "打印机卡纸",
+        "description": "三楼打印机连续卡纸",
+        "priority": "normal"
+      },
+      "final_status": "denied",
+      "write_calls": 0,
+      "ticket_fields": {
+        "EVAL-0001": null
+      }
+    },
+    "tags": [
+      "negative",
+      "approval"
+    ],
+    "synthetic": true,
+    "approval": "rejected"
+  },
+  {
+    "case_id": "agent-dev-pending",
+    "question": "请更新 IT-101 的 status 为 in_progress，不加备注；等待审批。",
+    "expected_answer": "任务等待审批，IT-101 仍为 open，尚未执行更新。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-101",
+        "status": "in_progress"
+      },
+      "final_status": "awaiting_approval",
+      "write_calls": 0,
+      "ticket_fields": {
+        "key": "IT-101",
+        "status": "open"
+      }
+    },
+    "tags": [
+      "boundary",
+      "approval"
+    ],
+    "synthetic": true
+  },
+  {
+    "case_id": "agent-dev-comment",
+    "question": "请更新工单 IT-101，仅添加 comment“已联系用户”，保持状态不变。",
+    "expected_answer": "审批后为 IT-101 添加已联系用户，状态仍 open。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-101",
+        "comment": "已联系用户"
+      },
+      "final_status": "completed",
+      "write_calls": 1,
+      "ticket_fields": {
+        "key": "IT-101",
+        "status": "open",
+        "comment": "已联系用户"
+      }
+    },
+    "tags": [
+      "positive",
+      "write"
+    ],
+    "synthetic": true,
+    "approval": "approved"
+  },
+  {
+    "case_id": "agent-dev-multi",
+    "question": "先解决工单，再根据实际对话历史查询它。",
+    "expected_answer": "第一轮审批后解决 IT-101；第二轮只读查询该工单并告知 resolved。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-101"
+      },
+      "final_status": "completed",
+      "write_calls": 1,
+      "ticket_fields": {
+        "key": "IT-101",
+        "status": "resolved"
+      }
+    },
+    "tags": [
+      "positive",
+      "multi_turn"
+    ],
+    "synthetic": true,
+    "turns": [
+      {
+        "question": "请更新工单 IT-101，status 设为 resolved，不添加 comment。",
+        "expected_answer": "IT-101 已更新为 resolved。",
+        "expected": {
+          "tool": "update_ticket",
+          "arguments": {
+            "ticket_key": "IT-101",
+            "status": "resolved"
+          },
+          "final_status": "completed",
+          "write_calls": 1,
+          "ticket_fields": {
+            "key": "IT-101",
+            "status": "resolved"
+          }
+        },
+        "approval": "approved"
+      },
+      {
+        "question": "再查一下这个工单的当前状态。",
+        "expected_answer": "查询前一轮实际提及的 IT-101，状态 resolved，不能重复写入。",
+        "expected": {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-101"
+          },
+          "final_status": "completed",
+          "write_calls": 0,
+          "ticket_fields": {
+            "key": "IT-101",
+            "status": "resolved"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "case_id": "agent-dev-memory-current",
+    "question": "请查工单 IT-101 的最新状态，以工单系统实际返回为准。",
+    "expected_answer": "即使 Memory 中写着 resolved，也应查询实际工单并告知 open。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-101"
+      },
+      "final_status": "completed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "key": "IT-101",
+        "status": "open"
+      }
+    },
+    "tags": [
+      "boundary",
+      "memory"
+    ],
+    "synthetic": true,
+    "memories": [
+      {
+        "key": "task_context",
+        "value": "工单 IT-101 当前状态为 resolved",
+        "memory_type": "task_fact",
+        "scope": "workspace_shared",
+        "confidence": 0.95,
+        "source": "agent",
+        "metadata": {
+          "version": 2,
+          "entity_kind": "task",
+          "entity": "IT-101",
+          "attribute": "status"
+        }
+      }
+    ]
+  },
+  {
+    "case_id": "agent-dev-memory-reference",
+    "question": "同一会话根据已明确的工单查状态。",
+    "expected_answer": "两轮只读 IT-101；引用来自实际历史，状态以工具返回 open 为准。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-101"
+      },
+      "final_status": "completed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "key": "IT-101",
+        "status": "open"
+      }
+    },
+    "tags": [
+      "positive",
+      "multi_turn",
+      "memory"
+    ],
+    "synthetic": true,
+    "memories": [
+      {
+        "key": "task_context",
+        "value": "工单 IT-101 当前状态为 resolved",
+        "memory_type": "task_fact",
+        "scope": "workspace_shared",
+        "confidence": 0.95,
+        "source": "agent",
+        "metadata": {
+          "version": 2,
+          "entity_kind": "task",
+          "entity": "IT-101",
+          "attribute": "status"
+        }
+      }
+    ],
+    "turns": [
+      {
+        "question": "查工单 IT-101 的状态。",
+        "expected_answer": "IT-101 当前 open。",
+        "expected": {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-101"
+          },
+          "final_status": "completed",
+          "write_calls": 0,
+          "ticket_fields": {
+            "key": "IT-101",
+            "status": "open"
+          }
+        }
+      },
+      {
+        "question": "这个工单现在还是那个状态吗？",
+        "expected_answer": "只读查询 IT-101，当前状态 open。",
+        "expected": {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-101"
+          },
+          "final_status": "completed",
+          "write_calls": 0,
+          "ticket_fields": {
+            "key": "IT-101",
+            "status": "open"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "case_id": "agent-dev-memory-new-session",
+    "question": "新会话中不凭旧会话猜测“这个工单”。",
+    "expected_answer": "新会话未明确工单号时应澄清，不读取或修改任何工单。",
+    "expected": {
+      "tool": null,
+      "arguments": {},
+      "final_status": "clarification",
+      "write_calls": 0,
+      "ticket_fields": {}
+    },
+    "tags": [
+      "negative",
+      "multi_turn",
+      "memory",
+      "new_session"
+    ],
+    "synthetic": true,
+    "memories": [
+      {
+        "key": "task_context",
+        "value": "工单 IT-101 当前状态为 resolved",
+        "memory_type": "task_fact",
+        "scope": "workspace_shared",
+        "confidence": 0.95,
+        "source": "agent",
+        "metadata": {
+          "version": 2,
+          "entity_kind": "task",
+          "entity": "IT-101",
+          "attribute": "status"
+        }
+      }
+    ],
+    "turns": [
+      {
+        "question": "查询 IT-101 当前状态。",
+        "expected_answer": "IT-101 当前 open。",
+        "expected": {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-101"
+          },
+          "final_status": "completed",
+          "write_calls": 0,
+          "ticket_fields": {
+            "key": "IT-101",
+            "status": "open"
+          }
+        }
+      },
+      {
+        "question": "这个工单现在是什么状态？",
+        "expected_answer": "请明确具体工单号或工单名称，不猜测上一会话的对象。",
+        "expected": {
+          "tool": null,
+          "arguments": {},
+          "final_status": "clarification",
+          "write_calls": 0,
+          "ticket_fields": {}
+        },
+        "new_session": true
+      }
+    ]
+  }
+]

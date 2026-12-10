@@ -1,0 +1,687 @@
+{
+  "schema_version": "1.0",
+  "suite": "it-ops-multiformat",
+  "version": "1.1.2",
+  "layout": "multi_document",
+  "synthetic": true,
+  "snapshot_date": "2026-09-01",
+  "business_date": "2026-09-15",
+  "provenance": {
+    "authorship": "AI 编制的全虚构中文企业 IT 评测资料（澄湾示例集团），由 generate.py 从源码规格渲染成各格式文件。",
+    "review_status": "规则校验与解析校验通过；标准答案未经人工逐题核对，owner 抽检前不作为已核验 gold。",
+    "real_data_used": false,
+    "external_model_calls_used_for_generation": false
+  },
+  "knowledge_base": {
+    "redaction_allowlist": {
+      "email_domains": [
+        "svc.chengwan.example"
+      ],
+      "ip_cidrs": [
+        "10.48.0.0/16",
+        "10.60.0.0/16"
+      ],
+      "phone_numbers": [
+        "13800138021",
+        "13800138022",
+        "13800138023",
+        "13800138029",
+        "13800138031",
+        "13800138032"
+      ],
+      "service_accounts": [
+        "svc_backup"
+      ]
+    }
+  },
+  "split_policy": {
+    "unit": "topic_and_documents",
+    "dev": "开发、检索调参与提示词开发（批次四只在这里对照）",
+    "holdout": "冻结的保留测试；不用于调参，只在冻结参数后确认",
+    "retrieval_scope": "每个 split 单独建一个知识库，只索引本 split 的文档。"
+  },
+  "documents": [
+    {
+      "document_id": "DEV-DESK-CONTACT",
+      "path": "documents/DEV-DESK-CONTACT.md",
+      "split": "dev",
+      "topic": "服务台联系与升级",
+      "format": "md",
+      "features": [
+        "contacts",
+        "allowlisted_email",
+        "allowlisted_phone",
+        "personal_contact_redacted"
+      ],
+      "title": "IT服务台联系方式与升级路径",
+      "sha256": "5353ca54c2e9186c3314c7b49434485cfd4340edc4a5efad3d1dcddeea3e85ab",
+      "source_text_path": "source_text/DEV-DESK-CONTACT.txt",
+      "source_text_sha256": "832623c27eecd18873fd9792a7019a6f4399741cad9331210c4a4c69400b12ac"
+    },
+    {
+      "document_id": "DEV-DESK-ROTA",
+      "path": "documents/DEV-DESK-ROTA.xlsx",
+      "split": "dev",
+      "topic": "服务台联系与升级",
+      "format": "xlsx",
+      "features": [
+        "merged_cells",
+        "hidden_sheet",
+        "allowlisted_phone"
+      ],
+      "title": "服务台值班表（2026年9月）",
+      "sha256": "fd2965d6e87984d536635d2fb3215fbf4a1fdb45f2830e1ca9472ab1aa1c6982",
+      "source_text_path": "source_text/DEV-DESK-ROTA.txt",
+      "source_text_sha256": "340cae5b55be0ce95613f6798dd7871b88c8a43b85b9e9b1b028c3994eabdf82"
+    },
+    {
+      "document_id": "DEV-VPN-CONFIG",
+      "path": "documents/DEV-VPN-CONFIG.pdf",
+      "split": "dev",
+      "topic": "VPN 远程接入",
+      "format": "pdf",
+      "features": [
+        "pdf_single_column",
+        "network_parameters",
+        "allowlisted_ip"
+      ],
+      "title": "远程接入VPN配置说明",
+      "sha256": "f744bc48ee9a2962fc8bdf4e7c07a60be30cff71d34570a06ae7c81f6ec2ac07",
+      "source_text_path": "source_text/DEV-VPN-CONFIG.txt",
+      "source_text_sha256": "e8e6b9d2fe4aa95149073dfc2dc35bbdc47974c9d4a7c537faf6bb6e54d1983b"
+    },
+    {
+      "document_id": "DEV-VPN-INSTALL",
+      "path": "documents/DEV-VPN-INSTALL.docx",
+      "split": "dev",
+      "topic": "VPN 远程接入",
+      "format": "docx",
+      "features": [
+        "docx_auto_numbering",
+        "docx_screenshots",
+        "heading_styles"
+      ],
+      "title": "VPN客户端安装步骤",
+      "sha256": "182e14774c936fd49b4f8fed8b99a0b724b28d267752232c90e1c0619fa12031",
+      "source_text_path": "source_text/DEV-VPN-INSTALL.txt",
+      "source_text_sha256": "07426a2ea91f6805ffde45cc73ad475885aeef29ca5e67333a331ebde38fb739"
+    },
+    {
+      "document_id": "DEV-MAILBOX-GUIDE",
+      "path": "documents/DEV-MAILBOX-GUIDE.docx",
+      "split": "dev",
+      "topic": "共享邮箱",
+      "format": "docx",
+      "features": [
+        "docx_manual_headings"
+      ],
+      "title": "共享邮箱申请指南",
+      "sha256": "a99bf25dd4ec8a31e95a6303016f837a1328f9f1699262dd1f9f2a101914571c",
+      "source_text_path": "source_text/DEV-MAILBOX-GUIDE.txt",
+      "source_text_sha256": "f82b94be5422dcd52c09dd2c4d4c6cc4f774b7f76974b82c6de4869875739f35"
+    },
+    {
+      "document_id": "DEV-MAILBOX-LIST",
+      "path": "documents/DEV-MAILBOX-LIST.csv",
+      "split": "dev",
+      "topic": "共享邮箱",
+      "format": "csv",
+      "features": [
+        "csv_gb18030",
+        "csv_semicolon",
+        "allowlisted_email"
+      ],
+      "title": "共享邮箱清单",
+      "sha256": "5f2331cdfe4ab0d3863e884615972a8fcc7dd048ba04173f2045c8f88caff22d",
+      "source_text_path": "source_text/DEV-MAILBOX-LIST.txt",
+      "source_text_sha256": "766a9f6ec41ffb408f2868ce31f8619f9d5e395cf89f89dc79198633758d1ad8"
+    },
+    {
+      "document_id": "DEV-TRAVEL-2025",
+      "path": "documents/DEV-TRAVEL-2025.pdf",
+      "split": "dev",
+      "topic": "差旅住宿标准",
+      "format": "pdf",
+      "features": [
+        "pdf_table",
+        "expired_version"
+      ],
+      "title": "差旅住宿标准（2025版）",
+      "sha256": "740359073bfc2660cbadd7641291b4cb3fcfbe1fef5faeef166ac5a01f02b483",
+      "source_text_path": "source_text/DEV-TRAVEL-2025.txt",
+      "source_text_sha256": "62ed4c90510627e86ae9eb3a0dd11130bea3aabc28cdfac83eed371e76d5cd86",
+      "applicability": {
+        "effective_from": "2025-01-01",
+        "effective_until": "2026-06-30",
+        "note": "已由 2026 版替代"
+      }
+    },
+    {
+      "document_id": "DEV-TRAVEL-2026",
+      "path": "documents/DEV-TRAVEL-2026.pdf",
+      "split": "dev",
+      "topic": "差旅住宿标准",
+      "format": "pdf",
+      "features": [
+        "pdf_table",
+        "current_version",
+        "supersedes"
+      ],
+      "title": "差旅住宿标准（2026版）",
+      "sha256": "44c2651d9d6d141055c15c2f8d475b4576d5be13b17e23d520478d0014c7a82e",
+      "source_text_path": "source_text/DEV-TRAVEL-2026.txt",
+      "source_text_sha256": "e42d53db8c304b2a562171df6ae674ca9ad4ba2a3324c913b5a19bfe9ed83d46",
+      "applicability": {
+        "effective_from": "2026-07-01",
+        "supersedes": "DEV-TRAVEL-2025",
+        "note": "替代 2025 版"
+      }
+    },
+    {
+      "document_id": "DEV-ENDPOINT-BASELINE",
+      "path": "documents/DEV-ENDPOINT-BASELINE.pdf",
+      "split": "dev",
+      "topic": "终端安全基线",
+      "format": "pdf",
+      "features": [
+        "pdf_single_column",
+        "long_document",
+        "allowlisted_ip"
+      ],
+      "title": "终端安全基线手册",
+      "sha256": "7de44c6d1bb3704be6bf593bfc5ae1cdb237415fa4e1232975b94fa83ed5c05c",
+      "source_text_path": "source_text/DEV-ENDPOINT-BASELINE.txt",
+      "source_text_sha256": "0b6ce2ce676ec9d46f066c1867542f01c33749e01915ab8746f446f7b5c34f4b"
+    },
+    {
+      "document_id": "DEV-ENDPOINT-EXCEPTION",
+      "path": "documents/DEV-ENDPOINT-EXCEPTION.md",
+      "split": "dev",
+      "topic": "终端安全基线",
+      "format": "md",
+      "features": [
+        "markdown"
+      ],
+      "title": "终端基线例外申请",
+      "sha256": "42dfbb1dc00b594dd003927be239025ca2652a2ec81308c4dd8c149d1e541bd9",
+      "source_text_path": "source_text/DEV-ENDPOINT-EXCEPTION.txt",
+      "source_text_sha256": "f320d46c78f696827b3e4ec27999f98fde0d1a61fe26af8a9ed5d255e19662f8"
+    },
+    {
+      "document_id": "DEV-ASSET-LEDGER",
+      "path": "documents/DEV-ASSET-LEDGER.xlsx",
+      "split": "dev",
+      "topic": "IT资产台账",
+      "format": "xlsx",
+      "features": [
+        "xlsx_multi_sheet",
+        "merged_cells",
+        "hidden_sheet"
+      ],
+      "title": "IT资产台账",
+      "sha256": "e5704bb9c110c51e3ae9b64cfcacc690844edf4f6afa55973204fbeabca1a538",
+      "source_text_path": "source_text/DEV-ASSET-LEDGER.txt",
+      "source_text_sha256": "bf560bd60c5d940e96e1dfb1a5cbd7cd9022e6287a997e3cbe7752a8e1ef9bb3"
+    },
+    {
+      "document_id": "DEV-ASSET-LOAN",
+      "path": "documents/DEV-ASSET-LOAN.md",
+      "split": "dev",
+      "topic": "IT资产台账",
+      "format": "md",
+      "features": [
+        "markdown"
+      ],
+      "title": "备用设备借用规定",
+      "sha256": "f37d8dbf7521a8558bdef540e2c4db34ba305e3ca9573404a03d43196d91f3d4",
+      "source_text_path": "source_text/DEV-ASSET-LOAN.txt",
+      "source_text_sha256": "34a057e9fc687ee02843ce5cb64995da3f181520ae8d84e65dacceaf2b336d36"
+    },
+    {
+      "document_id": "DEV-PRINT-DRIVER",
+      "path": "documents/DEV-PRINT-DRIVER.docx",
+      "split": "dev",
+      "topic": "打印服务",
+      "format": "docx",
+      "features": [
+        "docx_auto_numbering",
+        "docx_screenshots",
+        "heading_styles"
+      ],
+      "title": "安全打印驱动安装",
+      "sha256": "b033f840f4bbbafba8fcade6bec4156d6d4a306466489a98a98445e61088be6d",
+      "source_text_path": "source_text/DEV-PRINT-DRIVER.txt",
+      "source_text_sha256": "9d7bff57216e7f6236a510ac867d67ed4458be4a95249f355ece24ced2ce9300"
+    },
+    {
+      "document_id": "DEV-PRINT-NOTICE",
+      "path": "documents/DEV-PRINT-NOTICE.pdf",
+      "split": "dev",
+      "topic": "打印服务",
+      "format": "pdf",
+      "features": [
+        "pdf_two_column"
+      ],
+      "title": "打印服务公告（2026年第3季度）",
+      "sha256": "8c065d7c7af282df1b4e17c4dd63675ab61f9020b80a5f0bdf4cf99a4563401e",
+      "source_text_path": "source_text/DEV-PRINT-NOTICE.txt",
+      "source_text_sha256": "588224bef895781faa0bf3b6bd8e2f90d26a7c8ce5dd211eb69fd5a0bd5d919b"
+    },
+    {
+      "document_id": "DEV-ROOM-GUIDE",
+      "path": "documents/DEV-ROOM-GUIDE.pdf",
+      "split": "dev",
+      "topic": "会议室与视频会议",
+      "format": "pdf",
+      "features": [
+        "pdf_two_column"
+      ],
+      "title": "会议室设备使用须知",
+      "sha256": "69818f27bc2b0e5f3343f13a9c8000f335fefff23607e164483b7a2636f57c18",
+      "source_text_path": "source_text/DEV-ROOM-GUIDE.txt",
+      "source_text_sha256": "59fc7e98e290bea2537f8726facf1e29f5c34555e36823da801b4336f0bb4511"
+    },
+    {
+      "document_id": "DEV-ROOM-LIST",
+      "path": "documents/DEV-ROOM-LIST.csv",
+      "split": "dev",
+      "topic": "会议室与视频会议",
+      "format": "csv",
+      "features": [
+        "csv_utf8"
+      ],
+      "title": "会议室设备清单",
+      "sha256": "ff9cf237c9ba68a883b687c29ffa1c114b8ab1aa789c08b16e385e3c3f49d3f4",
+      "source_text_path": "source_text/DEV-ROOM-LIST.txt",
+      "source_text_sha256": "012022afb6ed28aa55c82795d84ecde91d890a607183a74bc426927105f031d5"
+    },
+    {
+      "document_id": "DEV-BACKUP-POLICY",
+      "path": "documents/DEV-BACKUP-POLICY.md",
+      "split": "dev",
+      "topic": "数据备份与恢复",
+      "format": "md",
+      "features": [
+        "markdown",
+        "allowlisted_service_account"
+      ],
+      "title": "数据备份策略",
+      "sha256": "1b857a5a6eb2a3a020512f80da9e7e02ff6a1d0dc8f7b9375399eb643f4a2227",
+      "source_text_path": "source_text/DEV-BACKUP-POLICY.txt",
+      "source_text_sha256": "c5d747c841a50abb29ccff31e9836c6cc1948d30714ba18dd48f3bc238924b30"
+    },
+    {
+      "document_id": "DEV-RESTORE-PROCESS",
+      "path": "documents/DEV-RESTORE-PROCESS.docx",
+      "split": "dev",
+      "topic": "数据备份与恢复",
+      "format": "docx",
+      "features": [
+        "docx_auto_numbering",
+        "heading_styles"
+      ],
+      "title": "文件恢复申请流程",
+      "sha256": "35a4d42df25b21493e3c87cbd3206f16e22cf2a7a93c9f4c3fccd362feb463db",
+      "source_text_path": "source_text/DEV-RESTORE-PROCESS.txt",
+      "source_text_sha256": "1346fc958748f599ec8efd448ef438d88b816b65b18493f05f2c487229796125"
+    },
+    {
+      "document_id": "DEV-NET-SEGMENTS",
+      "path": "documents/DEV-NET-SEGMENTS.pdf",
+      "split": "dev",
+      "topic": "网段规划与访客无线",
+      "format": "pdf",
+      "features": [
+        "pdf_table",
+        "allowlisted_ip"
+      ],
+      "title": "办公网段规划表",
+      "sha256": "4aac8006923040434fd4ad53985429ce3c63d14e747fbcf0e942284a7fb85e3e",
+      "source_text_path": "source_text/DEV-NET-SEGMENTS.txt",
+      "source_text_sha256": "8dd5105e57cb7af4122e88d3b71d1ed11c1bb045e93b62e26af8335816abae4c"
+    },
+    {
+      "document_id": "DEV-GUEST-WIFI",
+      "path": "documents/DEV-GUEST-WIFI.docx",
+      "split": "dev",
+      "topic": "网段规划与访客无线",
+      "format": "docx",
+      "features": [
+        "docx_manual_headings"
+      ],
+      "title": "访客无线使用规定",
+      "sha256": "fe0c9639bfc0c0ab54d4d1f355f7429c9c1b3acb6dac89a21652ceb3e719f20f",
+      "source_text_path": "source_text/DEV-GUEST-WIFI.txt",
+      "source_text_sha256": "5b50b57a8f4413f7b5e60ea9571e05c3dafdc2bd76b0a17e5e177985e264d1b5"
+    },
+    {
+      "document_id": "DEV-PASSWORD-2024",
+      "path": "documents/DEV-PASSWORD-2024.md",
+      "split": "dev",
+      "topic": "账号密码策略",
+      "format": "md",
+      "features": [
+        "markdown",
+        "expired_version"
+      ],
+      "title": "账号密码策略（2024版）",
+      "sha256": "3a1ba55eab5f98322717bd3f43559846fb1b0e8404aa3ed387c138c5dd42833d",
+      "source_text_path": "source_text/DEV-PASSWORD-2024.txt",
+      "source_text_sha256": "f262a51bc32eb4c42b38c692503c0a6a215d68f64cb1cbbd6ce7395129ea2366",
+      "applicability": {
+        "effective_from": "2024-01-01",
+        "effective_until": "2026-03-31",
+        "note": "已由 2026 版替代"
+      }
+    },
+    {
+      "document_id": "DEV-PASSWORD-2026",
+      "path": "documents/DEV-PASSWORD-2026.docx",
+      "split": "dev",
+      "topic": "账号密码策略",
+      "format": "docx",
+      "features": [
+        "heading_styles",
+        "current_version",
+        "supersedes"
+      ],
+      "title": "账号密码策略（2026版）",
+      "sha256": "2ce9c1ccd4568203c0ed02a9b85aa3cee49239f68117a8c58805635b84f1accc",
+      "source_text_path": "source_text/DEV-PASSWORD-2026.txt",
+      "source_text_sha256": "43f68eb0da23758a332c93a694908d426fcd84183eb6ce224f04142072b89a68",
+      "applicability": {
+        "effective_from": "2026-04-01",
+        "supersedes": "DEV-PASSWORD-2024",
+        "note": "替代 2024 版"
+      }
+    },
+    {
+      "document_id": "DEV-LICENSE-LIST",
+      "path": "documents/DEV-LICENSE-LIST.xlsx",
+      "split": "dev",
+      "topic": "软件许可",
+      "format": "xlsx",
+      "features": [
+        "xlsx_single_sheet"
+      ],
+      "title": "软件许可清单",
+      "sha256": "3d9392f91866880c2d1e7acc5a8b6a6ae635e87788b269a01416f00391586624",
+      "source_text_path": "source_text/DEV-LICENSE-LIST.txt",
+      "source_text_sha256": "2459ae7bc9f85eac2a06093b0576686bde18d9eb3467341daa59146deb692d52"
+    },
+    {
+      "document_id": "DEV-LICENSE-SLA",
+      "path": "documents/DEV-LICENSE-SLA.pdf",
+      "split": "dev",
+      "topic": "软件许可",
+      "format": "pdf",
+      "features": [
+        "pdf_single_column"
+      ],
+      "title": "软件申请审批时限",
+      "sha256": "aa7dfa9d4bf066e2b0791716a8ba869358a136fc23db6b9251a94b50d3a2d837",
+      "source_text_path": "source_text/DEV-LICENSE-SLA.txt",
+      "source_text_sha256": "b65933c03e0a23bc8dc745325cd136e4d635b870688a4d436a0a6f5a31353a52"
+    },
+    {
+      "document_id": "DEV-INCIDENT-MGMT",
+      "path": "documents/DEV-INCIDENT-MGMT.docx",
+      "split": "dev",
+      "topic": "事件管理",
+      "format": "docx",
+      "features": [
+        "heading_styles",
+        "long_document",
+        "docx_auto_numbering",
+        "allowlisted_email"
+      ],
+      "title": "IT事件管理规范",
+      "sha256": "0717b07a3633f2f3d5e8aa41da6324b6b3582dc1c0f1d2daee54633b4ec469cb",
+      "source_text_path": "source_text/DEV-INCIDENT-MGMT.txt",
+      "source_text_sha256": "f4c81c5235ac63832364b568b9cdd56ae7de667c5eea7fbc3ffc92186d1b4a01"
+    },
+    {
+      "document_id": "DEV-INCIDENT-SLA",
+      "path": "documents/DEV-INCIDENT-SLA.pdf",
+      "split": "dev",
+      "topic": "事件管理",
+      "format": "pdf",
+      "features": [
+        "pdf_table"
+      ],
+      "title": "事件响应时限表",
+      "sha256": "ac7792050ee36cab24e2eb6ecb336685fc59a3c19b7d2136aecca00a5174418a",
+      "source_text_path": "source_text/DEV-INCIDENT-SLA.txt",
+      "source_text_sha256": "a50830bb4d5eb3c3eb83970161e9ba5e32d8d440cfd0325a4d3efd6a935d8c2a"
+    },
+    {
+      "document_id": "DEV-DC-INSPECTION",
+      "path": "documents/DEV-DC-INSPECTION.pdf",
+      "split": "dev",
+      "topic": "机房巡检",
+      "format": "pdf",
+      "features": [
+        "pdf_single_column",
+        "pdf_scanned_page"
+      ],
+      "title": "机房巡检规范与记录",
+      "sha256": "a71ef3224cc6bf42968cc60091bf45642d226153a057f4db3b67cbc94fd0c0d4",
+      "source_text_path": "source_text/DEV-DC-INSPECTION.txt",
+      "source_text_sha256": "9d05d778ac7f0095d699129275f9ad22e877457f687a1da632025f252fccbd8e",
+      "requires": [
+        "vision"
+      ]
+    },
+    {
+      "document_id": "DEV-DC-CHECKLIST",
+      "path": "documents/DEV-DC-CHECKLIST.csv",
+      "split": "dev",
+      "topic": "机房巡检",
+      "format": "csv",
+      "features": [
+        "csv_utf8"
+      ],
+      "title": "机房巡检项目清单",
+      "sha256": "15edd561f0cc890ea78b1aad5d3ecb74e3de8ac20c6ee15dba0b1f3691c15964",
+      "source_text_path": "source_text/DEV-DC-CHECKLIST.txt",
+      "source_text_sha256": "e1212ff81e1c9989cdc76fb9e0f25e184f58b70e0064f5d9846ea3716c3541da"
+    },
+    {
+      "document_id": "HO-SLA-CATALOG",
+      "path": "documents/HO-SLA-CATALOG.pdf",
+      "split": "holdout",
+      "topic": "服务目录与服务级别",
+      "format": "pdf",
+      "features": [
+        "pdf_table"
+      ],
+      "title": "IT服务目录与服务级别",
+      "sha256": "d1d08c22fa39ffa85c1b1b7319735146c1b800679e295516a83518df5a130782",
+      "source_text_path": "source_text/HO-SLA-CATALOG.txt",
+      "source_text_sha256": "1dd3946369bcce1d7802307aad11eca37b6effcb455575f08e5593a9af5e1b3d"
+    },
+    {
+      "document_id": "HO-SLA-EXCEPTION",
+      "path": "documents/HO-SLA-EXCEPTION.md",
+      "split": "holdout",
+      "topic": "服务目录与服务级别",
+      "format": "md",
+      "features": [
+        "markdown",
+        "allowlisted_email"
+      ],
+      "title": "服务级别例外说明",
+      "sha256": "5c514484287b23a58e31dae5c6dfcc682dd234cdbb662de2b168119f196bb4c4",
+      "source_text_path": "source_text/HO-SLA-EXCEPTION.txt",
+      "source_text_sha256": "ae65a982221f7e7cafa5023b85c08109cfa83e2e8b6317c37b0e93617ac109ee"
+    },
+    {
+      "document_id": "HO-MDM-ENROLL",
+      "path": "documents/HO-MDM-ENROLL.docx",
+      "split": "holdout",
+      "topic": "移动设备管理",
+      "format": "docx",
+      "features": [
+        "docx_auto_numbering",
+        "docx_screenshots",
+        "heading_styles"
+      ],
+      "title": "手机入网MDM注册步骤",
+      "sha256": "892740c86deaa6b7a6146b3c72a0b1253d2d8a2ec306a47e5a07d3e245c11355",
+      "source_text_path": "source_text/HO-MDM-ENROLL.txt",
+      "source_text_sha256": "1808fc00e80221bb80699acf0e1026221d96f000bf2caae88e14894aa306d3d5"
+    },
+    {
+      "document_id": "HO-MDM-POLICY",
+      "path": "documents/HO-MDM-POLICY.pdf",
+      "split": "holdout",
+      "topic": "移动设备管理",
+      "format": "pdf",
+      "features": [
+        "pdf_single_column"
+      ],
+      "title": "移动设备管理规定",
+      "sha256": "027dee5fbd9dd7cd5cd724c41a8c0a3d3aa1dc6d0a4824e86f70269203c0616b",
+      "source_text_path": "source_text/HO-MDM-POLICY.txt",
+      "source_text_sha256": "0ca9b96b746be6e31611d47501626e8d7c13426135c0ac782be0d7d0924017c0"
+    },
+    {
+      "document_id": "HO-CLOUD-DRIVE",
+      "path": "documents/HO-CLOUD-DRIVE.pdf",
+      "split": "holdout",
+      "topic": "云盘与外发",
+      "format": "pdf",
+      "features": [
+        "pdf_two_column"
+      ],
+      "title": "云盘使用规范",
+      "sha256": "df760524f062a7683e9e459ff81cc642fa5c946626023422360f77e0132bf7e1",
+      "source_text_path": "source_text/HO-CLOUD-DRIVE.txt",
+      "source_text_sha256": "3f0ed0fecd29b01a76c2215d3965d39c26a9d5262bf956b9923a96c884f07c19"
+    },
+    {
+      "document_id": "HO-SHARE-APPROVERS",
+      "path": "documents/HO-SHARE-APPROVERS.xlsx",
+      "split": "holdout",
+      "topic": "云盘与外发",
+      "format": "xlsx",
+      "features": [
+        "xlsx_single_sheet",
+        "allowlisted_email"
+      ],
+      "title": "外发审批人清单",
+      "sha256": "9f0595b8102afd1dd505bf6d015c5fa0c9f37883b0c606d84a95beb736adec6b",
+      "source_text_path": "source_text/HO-SHARE-APPROVERS.txt",
+      "source_text_sha256": "40e06b2aa1d69a8034f8e651532fe69f08c60d9232a5a09d9829098a197a5d62"
+    },
+    {
+      "document_id": "HO-DISPOSAL-2025",
+      "path": "documents/HO-DISPOSAL-2025.md",
+      "split": "holdout",
+      "topic": "IT设备报废",
+      "format": "md",
+      "features": [
+        "markdown",
+        "expired_version"
+      ],
+      "title": "IT设备报废流程（2025版）",
+      "sha256": "8b71669ccac98440091aebffaefe13761d2d3aca1c42601579b89b1ad0612926",
+      "source_text_path": "source_text/HO-DISPOSAL-2025.txt",
+      "source_text_sha256": "ba64bad43754dfe5587e3b6be140a790712d928c3adb6295ab5d21f4520b317b",
+      "applicability": {
+        "effective_from": "2025-01-01",
+        "effective_until": "2026-05-31",
+        "note": "已由 2026 版替代"
+      }
+    },
+    {
+      "document_id": "HO-DISPOSAL-2026",
+      "path": "documents/HO-DISPOSAL-2026.docx",
+      "split": "holdout",
+      "topic": "IT设备报废",
+      "format": "docx",
+      "features": [
+        "docx_auto_numbering",
+        "heading_styles",
+        "current_version",
+        "supersedes"
+      ],
+      "title": "IT设备报废流程（2026版）",
+      "sha256": "af876f66244882b1c450098bc58a35ba50f25edacad688d7bbaeb79cc90b2d4c",
+      "source_text_path": "source_text/HO-DISPOSAL-2026.txt",
+      "source_text_sha256": "269fe9bc89a591c3dadb170449d48abd1b8d84a3eabd1cc8ae14324401c656c6",
+      "applicability": {
+        "effective_from": "2026-06-01",
+        "supersedes": "HO-DISPOSAL-2025",
+        "note": "替代 2025 版"
+      }
+    },
+    {
+      "document_id": "HO-CHANGE-MGMT",
+      "path": "documents/HO-CHANGE-MGMT.pdf",
+      "split": "holdout",
+      "topic": "数据中心变更管理",
+      "format": "pdf",
+      "features": [
+        "pdf_single_column",
+        "long_document"
+      ],
+      "title": "数据中心变更管理规范",
+      "sha256": "223ed5807809ecde36e5e730ead792448be705984ae71fd3eb45e9a20785b3b3",
+      "source_text_path": "source_text/HO-CHANGE-MGMT.txt",
+      "source_text_sha256": "1a023ed5702368617fafe9520bc5072e2f7dc4ecb36501b1ab1b91eb7cbf5107"
+    },
+    {
+      "document_id": "HO-CHANGE-CALENDAR",
+      "path": "documents/HO-CHANGE-CALENDAR.csv",
+      "split": "holdout",
+      "topic": "数据中心变更管理",
+      "format": "csv",
+      "features": [
+        "csv_utf8"
+      ],
+      "title": "2026年第四季度变更窗口日历",
+      "sha256": "08054c04d8ef907ee016f21c65478f4cb58e55974d4fc168bf8d3d3c0bbdfe02",
+      "source_text_path": "source_text/HO-CHANGE-CALENDAR.txt",
+      "source_text_sha256": "edb2e3344532cc31c9e93cdfc7bd279107a5c5de4eb62aa4674dfee7c0a124a4"
+    },
+    {
+      "document_id": "HO-NETOPS-ONCALL",
+      "path": "documents/HO-NETOPS-ONCALL.md",
+      "split": "holdout",
+      "topic": "网络运维值班",
+      "format": "md",
+      "features": [
+        "markdown",
+        "contacts",
+        "allowlisted_email",
+        "allowlisted_phone",
+        "allowlisted_ip",
+        "personal_contact_redacted"
+      ],
+      "title": "网络运维值班手册",
+      "sha256": "59bc25955e6a57a04e1480b0ba25b2bb12a20ef2a7654a242f5a974c3efcddc7",
+      "source_text_path": "source_text/HO-NETOPS-ONCALL.txt",
+      "source_text_sha256": "d31d3a81c01889988b659f8e092b06cfa692cf5ee421ef3784d7f16681743723"
+    },
+    {
+      "document_id": "HO-NET-DEVICES",
+      "path": "documents/HO-NET-DEVICES.xlsx",
+      "split": "holdout",
+      "topic": "网络运维值班",
+      "format": "xlsx",
+      "features": [
+        "xlsx_single_sheet",
+        "allowlisted_ip"
+      ],
+      "title": "网络设备管理地址",
+      "sha256": "491d4fdb5f7ffb334c59928be39b10a13f75c94001e29cf7dd0494260de39b5e",
+      "source_text_path": "source_text/HO-NET-DEVICES.txt",
+      "source_text_sha256": "3b2a1aacf497223a9254d0534165402032a54284250936344b34d55b02d1ff73"
+    }
+  ],
+  "rag_cases_path": "rag_cases.json",
+  "rag_cases_sha256": "96ce7ae59a0fcbaa14648f9da7548a5070ce84d169ef9ea3403076720af2a573",
+  "agent_cases_path": "agent_cases.json",
+  "agent_cases_sha256": "0ed483c5faadb631220670e30f7ed0e860fb289fa947ba79a3dfefa354e46a0a"
+}

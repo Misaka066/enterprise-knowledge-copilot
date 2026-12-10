@@ -1,0 +1,205 @@
+{
+  "schema_version": "1.0",
+  "suite": "it-ops-lexical-stress",
+  "version": "1.0.0",
+  "layout": "multi_document",
+  "synthetic": true,
+  "snapshot_date": "2026-11-24",
+  "business_date": "2026-11-24",
+  "provenance": {
+    "authorship": "针对 arXiv:2611.20455 检索差距复查（R-105）构造的全虚构中文企业 IT 压力测试套件。",
+    "real_data_used": false,
+    "external_model_calls_used_for_generation": false
+  },
+  "split_policy": {
+    "unit": "topic_and_documents",
+    "dev": "检索底座对照与参数调试（含 6 对 Raw/Curated 双视图 + 8 低锚点口语 + 2 跨段 + 2 拒答）",
+    "holdout": "冻结保留压力集（含 4 对 Raw/Curated 双视图 + 8 低锚点口语 + 2 跨段 + 2 拒答）"
+  },
+  "documents": [
+    {
+      "document_id": "STRESS-DEV-VPN-OVERSEAS",
+      "path": "documents/STRESS-DEV-VPN-OVERSEAS.md",
+      "split": "dev",
+      "topic": "海外远程接入与VPN排障",
+      "format": "md",
+      "is_distractor": false,
+      "title": "Orion-SSL-VPN 跨境远程接入与错误码排障手册",
+      "sha256": "780ab92e7bf8f4707f3f04429f5753054a118a3b4e95d13fba8e7871bd8d50af"
+    },
+    {
+      "document_id": "STRESS-DEV-SOFTWARE-PERM",
+      "path": "documents/STRESS-DEV-SOFTWARE-PERM.md",
+      "split": "dev",
+      "topic": "终端软件安装与提权",
+      "format": "md",
+      "is_distractor": false,
+      "title": "受控终端软件安装与临时管理员提权规范",
+      "sha256": "b34f147b5d5c0cefc2e9b8064880807ecab8bf1cbcf55f596e33e53088148bf0"
+    },
+    {
+      "document_id": "STRESS-DEV-BASTION-DB",
+      "path": "documents/STRESS-DEV-BASTION-DB.md",
+      "split": "dev",
+      "topic": "生产堡垒机与只读查询",
+      "format": "md",
+      "is_distractor": false,
+      "title": "Bastion-GW 堡垒机与生产数据库只读授权指引",
+      "sha256": "c9d3e96864fdec000770836a3b5b639f2d5a8e8af1fb1cd3165ba912dfaeaf17"
+    },
+    {
+      "document_id": "STRESS-DEV-TRAVEL-TAXI",
+      "path": "documents/STRESS-DEV-TRAVEL-TAXI.md",
+      "split": "dev",
+      "topic": "差旅市内交通与报销",
+      "format": "md",
+      "is_distractor": false,
+      "title": "差旅费与市内交通补贴报销细则",
+      "sha256": "b666f2e68faff2c9ae24be72a1fb5db347971662414b27b4388b48ca22a47e41"
+    },
+    {
+      "document_id": "STRESS-DEV-ONBOARD-LAPTOP",
+      "path": "documents/STRESS-DEV-ONBOARD-LAPTOP.md",
+      "split": "dev",
+      "topic": "新员工入职设备领用",
+      "format": "md",
+      "is_distractor": false,
+      "title": "新入职员工办公设备领用与资产归档流程",
+      "sha256": "05c58e6e87e014c1162f68b21ecd299f78da214187a87cb5b66bd6c2db3f8d21"
+    },
+    {
+      "document_id": "STRESS-DEV-MAIL-SYNC",
+      "path": "documents/STRESS-DEV-MAIL-SYNC.md",
+      "split": "dev",
+      "topic": "移动端邮箱与同步故障",
+      "format": "md",
+      "is_distractor": false,
+      "title": "企业邮箱移动端配置与同步异常排查指南",
+      "sha256": "40fd97e1e373ceb92e4a3c10e370bd9eff6d341e51f9844f216751223d8e7228"
+    },
+    {
+      "document_id": "STRESS-DEV-WIFI-GUEST",
+      "path": "documents/STRESS-DEV-WIFI-GUEST.md",
+      "split": "dev",
+      "topic": "访客无线网络接入",
+      "format": "md",
+      "is_distractor": false,
+      "title": "办公区访客无线网络 Guest-WiFi 临时授权制度",
+      "sha256": "7d84d87301855f7c04477069a6a3cf6fd2dc388c8491bd39fcfe9fe55c1e0cbf"
+    },
+    {
+      "document_id": "STRESS-DEV-PRINT-BADGE",
+      "path": "documents/STRESS-DEV-PRINT-BADGE.md",
+      "split": "dev",
+      "topic": "漫游打印与门禁补卡",
+      "format": "md",
+      "is_distractor": false,
+      "title": "办公区漫游打印与门禁卡挂失补办说明",
+      "sha256": "164239b04036ef06d1a6fda0ea6263c39e735f2d64043c9e71a6c4a7f599a84d"
+    },
+    {
+      "document_id": "STRESS-DEV-DISTRACTOR-INDEX",
+      "path": "documents/STRESS-DEV-DISTRACTOR-INDEX.md",
+      "split": "dev",
+      "topic": "制度目录与修订日志",
+      "format": "md",
+      "is_distractor": true,
+      "title": "2026年 IT 管理制度汇编总目录与版本修订记录",
+      "sha256": "dc9d1b1ac2ac03674e3aee756fdd3de63ad68dd3817ab6e247bc852c5c8226f3"
+    },
+    {
+      "document_id": "STRESS-DEV-DISTRACTOR-TEMPLATE",
+      "path": "documents/STRESS-DEV-DISTRACTOR-TEMPLATE.md",
+      "split": "dev",
+      "topic": "工单提交模板",
+      "format": "md",
+      "is_distractor": true,
+      "title": "IT 服务台通用报障单填写模板与检查清单",
+      "sha256": "9d47a1e82c3bb44bf75276530776f0eb89ac6e5042550986b242236187f82239"
+    },
+    {
+      "document_id": "STRESS-HOLD-CODE-SECRET",
+      "path": "documents/STRESS-HOLD-CODE-SECRET.md",
+      "split": "holdout",
+      "topic": "代码仓库凭据泄漏应急",
+      "format": "md",
+      "is_distractor": false,
+      "title": "GitLab 代码库密钥泄漏应急处置规范",
+      "sha256": "5d3318dfa3f20736767b6256d6897a1c0625105982cfd17b3effbfdcf505381b"
+    },
+    {
+      "document_id": "STRESS-HOLD-CLOUD-GPU",
+      "path": "documents/STRESS-HOLD-CLOUD-GPU.md",
+      "split": "holdout",
+      "topic": "算力集群与GPU配额申请",
+      "format": "md",
+      "is_distractor": false,
+      "title": "内部 AI 算力集群 GPU 配额申请与闲置回收规则",
+      "sha256": "7f071a3ae3f545bcc705a548093426fcaa394fee0162867865dff69d09292aaf"
+    },
+    {
+      "document_id": "STRESS-HOLD-LEAVE-SICK",
+      "path": "documents/STRESS-HOLD-LEAVE-SICK.md",
+      "split": "holdout",
+      "topic": "病假与医疗证明规则",
+      "format": "md",
+      "is_distractor": false,
+      "title": "员工请休假与带薪病假审批管理办法",
+      "sha256": "b7da9a6a92df866446a3410f8e95bb5fc60426ed52244fbedee49781f3746c8c"
+    },
+    {
+      "document_id": "STRESS-HOLD-SHARED-DRIVE",
+      "path": "documents/STRESS-HOLD-SHARED-DRIVE.md",
+      "split": "holdout",
+      "topic": "部门共享盘权限与外发",
+      "format": "md",
+      "is_distractor": false,
+      "title": "企业云盘部门空间权限与外部协作链接规范",
+      "sha256": "2e7501a3c17e1f1eb0dc938abab482cd979d8dc1036a4ac6206bf4d46574a87f"
+    },
+    {
+      "document_id": "STRESS-HOLD-OFFBOARD-HANDOVER",
+      "path": "documents/STRESS-HOLD-OFFBOARD-HANDOVER.md",
+      "split": "holdout",
+      "topic": "离职账号交接与邮箱保留",
+      "format": "md",
+      "is_distractor": false,
+      "title": "员工离职 IT 权限注销与数据交接操作指引",
+      "sha256": "f9b427f8ccc28e4b6572415ff78cfc596a98c0c7e2296aa20779d4bf26a4beb0"
+    },
+    {
+      "document_id": "STRESS-HOLD-MEETING-AV",
+      "path": "documents/STRESS-HOLD-MEETING-AV.md",
+      "split": "holdout",
+      "topic": "视频会议室设备与外宾入会",
+      "format": "md",
+      "is_distractor": false,
+      "title": "智能会议室投屏与跨组织视频会议保障指南",
+      "sha256": "bc05c0c740b0b90c288f36916e9897ed79fdf675a613ca0d85329967d58d29a0"
+    },
+    {
+      "document_id": "STRESS-HOLD-DISTRACTOR-INDEX",
+      "path": "documents/STRESS-HOLD-DISTRACTOR-INDEX.md",
+      "split": "holdout",
+      "topic": "保留集制度目录",
+      "format": "md",
+      "is_distractor": true,
+      "title": "2026年研发与行政合规制度总览目录",
+      "sha256": "c17fdb67b7e599fd18cbab03fd3bb3eeaa4caa5d4d62bb3ac472fbe4691ed31f"
+    },
+    {
+      "document_id": "STRESS-HOLD-DISTRACTOR-TEMPLATE",
+      "path": "documents/STRESS-HOLD-DISTRACTOR-TEMPLATE.md",
+      "split": "holdout",
+      "topic": "保留集工单模板",
+      "format": "md",
+      "is_distractor": true,
+      "title": "研发运维服务请求通用模板与审批说明",
+      "sha256": "029f70f917e74a2de8071d2a80ab5abb772071a4ec791371f07eb19f1ad2be56"
+    }
+  ],
+  "rag_cases_path": "rag_cases.json",
+  "rag_cases_sha256": "09a2f458603c76423870e31290274e40aed0a3f8c2b59a8e917ae0b63dd39f9d",
+  "agent_cases_path": "agent_cases.json",
+  "agent_cases_sha256": "32c67b19b7117a910175f24b16428c5088c13dab30dbf259ac89a2d3239af931"
+}

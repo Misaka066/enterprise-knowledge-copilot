@@ -1,0 +1,22 @@
+{
+    email {$ACME_EMAIL}
+    admin 127.0.0.1:2019
+}
+
+{$CADDY_SITE_ADDRESS} {
+    encode zstd gzip
+
+    @api path /api/v1/*
+    handle @api {
+        reverse_proxy backend-blue:8000
+    }
+
+    @health path /health /ready
+    handle @health {
+        reverse_proxy backend-blue:8000
+    }
+
+    handle {
+        reverse_proxy frontend-blue:3000
+    }
+}

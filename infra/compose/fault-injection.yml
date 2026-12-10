@@ -1,0 +1,34 @@
+# Isolated fault-injection dependencies. Point an OpenAI-compatible test route
+# at http://toxiproxy:8666 and configure proxies through the Toxiproxy API.
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.11.0
+    command: ["-host=0.0.0.0"]
+    ports:
+      - "127.0.0.1:8474:8474"
+    networks: [fault]
+
+  provider-mock:
+    image: wiremock/wiremock:3.9.1
+    command: ["--verbose"]
+    volumes:
+      - ../faults/wiremock:/home/wiremock:ro
+    networks: [fault]
+
+  # This file is an override for production.yml. It gives either inactive
+  # color access to the private fault network without exposing the mock.
+  backend-blue:
+    networks: [app, data, observability, fault]
+
+  backend-green:
+    networks: [app, data, observability, fault]
+
+  worker-blue:
+    networks: [app, data, observability, fault]
+
+  worker-green:
+    networks: [app, data, observability, fault]
+
+networks:
+  fault:
+    internal: true

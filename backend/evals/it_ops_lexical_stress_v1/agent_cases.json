@@ -1,0 +1,7 @@
+[
+  {
+    "case_id": "stress-agent-01",
+    "question": "海外出差连 VPN 报 ERR_619 怎么处理？",
+    "expected_tool": "search_knowledge"
+  }
+]

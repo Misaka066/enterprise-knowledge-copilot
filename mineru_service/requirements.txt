@@ -1,0 +1,12 @@
+fastapi>=0.115,<1
+httpx>=0.27,<1
+python-multipart>=0.0.9,<1
+uvicorn[standard]>=0.30,<1
+# The pipeline extra adds CPU-capable torch/torchvision and layout dependencies.
+# Keep the remote VLM path HTTP-only; mineru[all] would pull vLLM/CUDA/FlashInfer.
+mineru[pipeline]==3.4.0
+# MinerU's bundled PaddleOCR compatibility layer imports this legacy utility
+# directly but does not declare it in the pipeline extra.
+six>=1.16,<2
+# MinerU 3.4.0 expects the iterable PageChars API from this release.
+pdftext==0.6.3
