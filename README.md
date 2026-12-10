@@ -1,6 +1,7 @@
 # Enterprise Knowledge Copilot
 
-**Evidence-verified enterprise RAG workbench & human-in-the-loop IT service agent.**  
+**Evidence-verified enterprise RAG workbench & human-in-the-loop IT service agent.**
+
 面向企业内部文档的知识库问答与受控 IT 服务台工作台：统一入口自动路由知识问答与工单任务，融合混合检索、断言级引用核验、四眼审批、成本治理与数据评测中台。
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
