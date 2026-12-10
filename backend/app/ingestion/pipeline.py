@@ -17,7 +17,7 @@ from pathlib import Path
 import time
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -67,7 +67,7 @@ from app.observability.metrics import (
 )
 from app.providers.gateway import get_embedder
 from app.providers.openai_compatible import is_volcengine_coding_embedding_url
-from app.retrieval.segmentation import build_chunk_tsvector_expr, segment
+from app.retrieval.segmentation import build_chunk_tsvector_expr
 from app.services.settings_service import get_effective_settings
 
 ProgressCb = Callable[[int], Awaitable[None]]
