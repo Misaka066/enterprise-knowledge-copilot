@@ -596,4 +596,7 @@ async def assistant_turn(
         source_factory=source_factory,
         idempotency_key=idempotency_key,
     )
-    return await _streaming_response(events)
+    return await _streaming_response(
+        events,
+        include_admin_metrics=(context.user.role == "admin" and not context.is_demo),
+    )

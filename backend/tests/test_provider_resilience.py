@@ -7,12 +7,14 @@ from app.config import settings
 from app.providers.base import LLMResult
 from app.providers.resilience import (
     FailoverLLM,
+    FailoverReranker,
     ProviderCircuitOpenError,
     ProviderCircuitStore,
     ProviderRuntimeRegistry,
     ResilientLLM,
     RetryPolicy,
     full_jitter_delay,
+    is_failover_provider_error,
     is_retryable_provider_error,
     retry_after_seconds,
     retry_async,
@@ -244,6 +246,151 @@ class ProviderResilienceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("fallback", result.content)
         self.assertEqual(["fallback"], streamed)
         self.assertEqual(2, fallback.calls)
+
+    async def test_llm_failover_chain_handles_auth_balance_and_missing_model_errors(self) -> None:
+        class _StatusErrorLLM:
+            def __init__(self, status_code: int) -> None:
+                self.status_code = status_code
+                self.calls = 0
+
+            def _exc(self) -> httpx.HTTPStatusError:
+                req = httpx.Request("POST", "https://provider.test/v1/chat/completions")
+                resp = httpx.Response(self.status_code, request=req)
+                return httpx.HTTPStatusError(f"HTTP {self.status_code}", request=req, response=resp)
+
+            async def generate(self, messages, **kwargs):
+                self.calls += 1
+                raise self._exc()
+
+            async def stream(self, messages, **kwargs):
+                self.calls += 1
+                raise self._exc()
+                yield ""  # pragma: no cover
+
+        primary = _AlwaysUnavailable()
+        standby_auth = _StatusErrorLLM(401)
+        standby_balance = _StatusErrorLLM(402)
+        standby_ok = _Fallback()
+        llm = FailoverLLM(
+            primary,
+            fallbacks=[
+                (standby_auth, "openai:standby-1"),
+                (standby_balance, "openai:standby-2"),
+                (standby_ok, "openai:standby-3"),
+            ],
+            primary_label="openai:primary",
+        )
+
+        result = await llm.generate([])
+        streamed = [value async for value in llm.stream([])]
+
+        self.assertEqual("fallback", result.content)
+        self.assertEqual(["fallback"], streamed)
+        self.assertEqual(2, standby_auth.calls)
+        self.assertEqual(2, standby_balance.calls)
+        self.assertEqual(2, standby_ok.calls)
+
+    async def test_llm_failover_does_not_mask_client_400_errors(self) -> None:
+        req = httpx.Request("POST", "https://provider.test/v1/chat/completions")
+        bad_req = httpx.HTTPStatusError("400", request=req, response=httpx.Response(400, request=req))
+        self.assertFalse(is_failover_provider_error(bad_req))
+
+        class _BadRequestLLM:
+            async def generate(self, messages, **kwargs):
+                raise bad_req
+
+            async def stream(self, messages, **kwargs):
+                raise bad_req
+                yield ""  # pragma: no cover
+
+        fallback = _Fallback()
+        llm = FailoverLLM(
+            _BadRequestLLM(),
+            fallback,
+            primary_label="openai:primary",
+            fallback_label="openai:standby",
+        )
+
+        with self.assertRaises(httpx.HTTPStatusError):
+            await llm.generate([])
+        self.assertEqual(0, fallback.calls)
+
+    async def test_reranker_failover_chain_switches_to_standby(self) -> None:
+        class _BrokenReranker:
+            async def rerank(self, query, docs):
+                raise httpx.ReadTimeout("timeout")
+
+        class _OkReranker:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def rerank(self, query, docs):
+                self.calls += 1
+                return [0.9, 0.2]
+
+        standby = _OkReranker()
+        reranker = FailoverReranker(
+            _BrokenReranker(),
+            [(standby, "api:rerank-standby")],
+            primary_label="api:rerank-primary",
+        )
+        scores = await reranker.rerank("q", ["a", "b"])
+        self.assertEqual([0.9, 0.2], scores)
+        self.assertEqual(1, standby.calls)
+
+    def test_registry_builds_multi_provider_failover_with_isolated_routes(self) -> None:
+        from app.providers.registry import get_llm, get_reranker
+
+        runtime = {
+            "provider_resilience_enabled": True,
+            "llm_provider": "openai",
+            "llm_model": "primary-llm",
+            "llm_base_url": "https://primary.test/v1",
+            "llm_api_key": "sk-1",
+            "llm_connection_id": "conn-primary",
+            "llm_fallbacks": [
+                {
+                    "llm_provider": "openai",
+                    "llm_model": "backup-1",
+                    "llm_base_url": "https://backup1.test/v1",
+                    "llm_api_key": "sk-2",
+                    "llm_connection_id": "conn-backup-1",
+                },
+                {
+                    "llm_provider": "ollama",
+                    "llm_model": "backup-2",
+                    "llm_base_url": "http://localhost:11434",
+                    "llm_api_key": "",
+                    "llm_connection_id": "conn-backup-2",
+                },
+            ],
+            "rerank_provider": "api",
+            "rerank_model": "rerank-primary",
+            "rerank_base_url": "https://rerank1.test/v1",
+            "rerank_api_key": "rk-1",
+            "rerank_connection_id": "conn-r1",
+            "rerank_fallbacks": [
+                {
+                    "rerank_provider": "api",
+                    "rerank_model": "rerank-backup",
+                    "rerank_base_url": "https://rerank2.test/v1",
+                    "rerank_api_key": "rk-2",
+                    "rerank_connection_id": "conn-r2",
+                },
+            ],
+        }
+        llm = get_llm(runtime)
+        self.assertIsInstance(llm, FailoverLLM)
+        self.assertEqual(2, len(llm.fallbacks))
+        self.assertEqual("conn-primary:llm", llm.primary.route_id)
+        self.assertEqual("conn-backup-1:llm", llm.fallbacks[0][0].route_id)
+        self.assertEqual("conn-backup-2:llm", llm.fallbacks[1][0].route_id)
+
+        reranker = get_reranker(runtime)
+        self.assertIsInstance(reranker, FailoverReranker)
+        self.assertEqual(1, len(reranker.fallbacks))
+        self.assertEqual("conn-r1:rerank", reranker.primary.route_id)
+        self.assertEqual("conn-r2:rerank", reranker.fallbacks[0][0].route_id)
 
     async def test_runtime_health_hashes_route_and_uses_metadata_probe_without_exposing_credentials(self) -> None:
         store = _Store()

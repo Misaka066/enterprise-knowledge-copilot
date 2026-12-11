@@ -343,7 +343,7 @@ async def attach_judge_runtime(db: AsyncSession, runtime_settings: dict[str, Any
         raise EvalJudgeConfigurationError("eval_judge_incomplete")
     connection = await require_ready_provider_connection(db, uuid.UUID(identity), "llm")
     route = {**resolve_connection_runtime(connection, "llm"), "llm_model": model,
-             "llm_pricing_mode": "catalog", "llm_fallback": None}
+             "llm_pricing_mode": "catalog", "llm_fallback": None, "llm_fallbacks": None}
     quote = await get_approved_quote(db, identity, model, "llm")
     if quote is None:
         raise EvalJudgeConfigurationError("eval_judge_pricing_not_configured")
@@ -367,7 +367,7 @@ def _judge_runtime(runtime_settings: dict[str, Any], *, strict: bool) -> dict[st
             "llm_provider", "llm_model", "llm_connection_id"
         )) or not route.get("approved_price_quotes"):
             raise EvalJudgeConfigurationError("eval_judge_incomplete")
-        return {**runtime_settings, **route, **retry, "llm_fallback": None}
+        return {**runtime_settings, **route, **retry, "llm_fallback": None, "llm_fallbacks": None}
     if settings.eval_judge_connection_id.strip():
         # Synchronous callers must not silently use a legacy env route when
         # a database Judge was selected but not resolved by their entry point.
@@ -408,6 +408,7 @@ def _judge_runtime(runtime_settings: dict[str, Any], *, strict: bool) -> dict[st
         "provider_connection_id": None,
         "llm_connection_id": None,
         "llm_fallback": None,
+        "llm_fallbacks": None,
         **retry,
     }
 

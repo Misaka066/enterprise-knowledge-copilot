@@ -169,7 +169,26 @@ class ExecutionMeter:
     call_limit: int = 7
     started_at: float = field(default_factory=time.perf_counter)
     records: list[InvocationRecord] = field(default_factory=list)
+    failover_events: list[dict[str, Any]] = field(default_factory=list)
     _active_calls: int = 0
+
+    def record_failover(
+        self,
+        *,
+        capability: str,
+        from_route: str,
+        to_route: str,
+        reason: str,
+    ) -> None:
+        self.failover_events.append(
+            {
+                "capability": capability,
+                "from": from_route,
+                "to": to_route,
+                "reason": reason,
+                "offset_ms": max(0, int((time.perf_counter() - self.started_at) * 1000)),
+            }
+        )
 
     @property
     def model_calls(self) -> int:

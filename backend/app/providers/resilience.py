@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import random
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Any, TypeVar
+
+logger = logging.getLogger(__name__)
 
 import httpx
 from redis.asyncio import Redis
@@ -22,7 +25,7 @@ from app.observability.metrics import (
     observe_provider,
     set_provider_metadata_health,
 )
-from app.observability.execution_meter import provider_attempt_scope
+from app.observability.execution_meter import current_execution_meter, provider_attempt_scope
 from app.providers.base import (
     EmbeddingProvider,
     LLMProvider,
@@ -92,6 +95,22 @@ def is_retryable_provider_error(exc: BaseException) -> bool:
         return exc.gateway_page
     status = _http_status(exc)
     return status in {408, 429} or bool(status is not None and status >= 500)
+
+
+def is_failover_provider_error(exc: BaseException) -> bool:
+    """Return True when switching to a standby provider/model can recover safely.
+
+    Includes all transient/circuit-open errors plus provider-specific failures
+    such as expired credentials (401/403), exhausted provider balance (402),
+    removed/missing upstream model (404), and malformed upstream responses.
+    Never fails over on local budget enforcement or client payload errors (400/413/422).
+    """
+    if is_retryable_provider_error(exc):
+        return True
+    if isinstance(exc, ProviderInvalidResponseError):
+        return True
+    status = _http_status(exc)
+    return status in {401, 402, 403, 404}
 
 
 def is_retryable_read_error(exc: BaseException) -> bool:
@@ -608,48 +627,137 @@ class ResilientLLM(_ResilientProvider):
                     yield delta
 
 
+def _failover_reason(exc: BaseException) -> str:
+    code = getattr(exc, "code", None)
+    if isinstance(code, str) and code:
+        return code
+    status = _http_status(exc)
+    if status is not None:
+        return f"http_{status}"
+    return "transient"
+
+
 class FailoverLLM:
-    """Fail over only transient or circuit-open failures before exposing them to callers."""
+    """Fail over across an ordered chain of standby providers before exposing errors."""
 
     def __init__(
         self,
         primary: LLMProvider,
-        fallback: LLMProvider,
+        fallback: LLMProvider | None = None,
         *,
         primary_label: str,
-        fallback_label: str,
+        fallback_label: str | None = None,
+        fallbacks: Sequence[tuple[LLMProvider, str]] | None = None,
     ) -> None:
         self.primary = primary
-        self.fallback = fallback
         self.primary_label = primary_label
-        self.fallback_label = fallback_label
+        chain: list[tuple[LLMProvider, str]] = []
+        if fallbacks is not None:
+            chain.extend(fallbacks)
+        elif fallback is not None:
+            chain.append((fallback, fallback_label or "fallback"))
+        if not chain:
+            raise ValueError("FailoverLLM requires at least one fallback provider")
+        self.fallbacks: tuple[tuple[LLMProvider, str], ...] = tuple(chain)
+        self.fallback = self.fallbacks[0][0]
+        self.fallback_label = self.fallbacks[0][1]
 
     async def generate(self, messages: list[dict], **kwargs: Any) -> LLMResult:
-        try:
-            return await self.primary.generate(messages, **kwargs)
-        except BaseException as exc:
-            if not is_retryable_provider_error(exc):
-                raise
-            PROVIDER_FAILOVERS.labels(self.primary_label, self.fallback_label, getattr(exc, "code", "transient")).inc()
-            return await self.fallback.generate(messages, **kwargs)
+        candidates: list[tuple[LLMProvider, str]] = [
+            (self.primary, self.primary_label),
+            *self.fallbacks,
+        ]
+        for index, (provider, label) in enumerate(candidates):
+            try:
+                return await provider.generate(messages, **kwargs)
+            except BaseException as exc:
+                if index >= len(candidates) - 1 or not is_failover_provider_error(exc):
+                    raise
+                next_label = candidates[index + 1][1]
+                reason = _failover_reason(exc)
+                PROVIDER_FAILOVERS.labels(label, next_label, reason).inc()
+                meter = current_execution_meter()
+                if meter is not None:
+                    meter.record_failover(capability="llm", from_route=label, to_route=next_label, reason=reason)
+                logger.warning(
+                    "LLM failover from %s to %s (%s)",
+                    label,
+                    next_label,
+                    reason,
+                )
+        raise RuntimeError("unreachable")
 
     async def stream(self, messages: list[dict], **kwargs: Any) -> AsyncIterator[str]:
-        emitted = False
-        try:
-            primary_stream = self.primary.stream(messages, **kwargs)
-            async with aclosing(primary_stream):
-                async for delta in primary_stream:
-                    emitted = True
-                    yield delta
-            return
-        except BaseException as exc:
-            if emitted or not is_retryable_provider_error(exc):
-                raise
-            PROVIDER_FAILOVERS.labels(self.primary_label, self.fallback_label, getattr(exc, "code", "transient")).inc()
-            fallback_stream = self.fallback.stream(messages, **kwargs)
-            async with aclosing(fallback_stream):
-                async for delta in fallback_stream:
-                    yield delta
+        candidates: list[tuple[LLMProvider, str]] = [
+            (self.primary, self.primary_label),
+            *self.fallbacks,
+        ]
+        for index, (provider, label) in enumerate(candidates):
+            emitted = False
+            try:
+                stream = provider.stream(messages, **kwargs)
+                async with aclosing(stream):
+                    async for delta in stream:
+                        emitted = True
+                        yield delta
+                return
+            except BaseException as exc:
+                if emitted or index >= len(candidates) - 1 or not is_failover_provider_error(exc):
+                    raise
+                next_label = candidates[index + 1][1]
+                reason = _failover_reason(exc)
+                PROVIDER_FAILOVERS.labels(label, next_label, reason).inc()
+                meter = current_execution_meter()
+                if meter is not None:
+                    meter.record_failover(capability="llm", from_route=label, to_route=next_label, reason=reason)
+                logger.warning(
+                    "LLM stream failover from %s to %s (%s)",
+                    label,
+                    next_label,
+                    reason,
+                )
+
+
+class FailoverReranker:
+    """Fail over across an ordered chain of standby rerank providers."""
+
+    def __init__(
+        self,
+        primary: RerankProvider,
+        fallbacks: Sequence[tuple[RerankProvider, str]],
+        *,
+        primary_label: str,
+    ) -> None:
+        if not fallbacks:
+            raise ValueError("FailoverReranker requires at least one fallback provider")
+        self.primary = primary
+        self.primary_label = primary_label
+        self.fallbacks: tuple[tuple[RerankProvider, str], ...] = tuple(fallbacks)
+
+    async def rerank(self, query: str, docs: list[str]) -> list[float]:
+        candidates: list[tuple[RerankProvider, str]] = [
+            (self.primary, self.primary_label),
+            *self.fallbacks,
+        ]
+        for index, (provider, label) in enumerate(candidates):
+            try:
+                return await provider.rerank(query, docs)
+            except BaseException as exc:
+                if index >= len(candidates) - 1 or not is_failover_provider_error(exc):
+                    raise
+                next_label = candidates[index + 1][1]
+                reason = _failover_reason(exc)
+                PROVIDER_FAILOVERS.labels(label, next_label, reason).inc()
+                meter = current_execution_meter()
+                if meter is not None:
+                    meter.record_failover(capability="rerank", from_route=label, to_route=next_label, reason=reason)
+                logger.warning(
+                    "Rerank failover from %s to %s (%s)",
+                    label,
+                    next_label,
+                    reason,
+                )
+        raise RuntimeError("unreachable")
 
 
 class ResilientEmbedding(_ResilientProvider):

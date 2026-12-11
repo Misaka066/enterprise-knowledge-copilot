@@ -116,6 +116,8 @@ def demo_runtime_settings(base: Mapping[str, Any]) -> dict[str, Any]:
     )
     # A real-provider fallback must never leak into a simulated Demo request.
     runtime.pop("llm_fallback", None)
+    runtime.pop("llm_fallbacks", None)
+    runtime.pop("rerank_fallbacks", None)
     runtime.pop("approved_price_quotes", None)
     return runtime
 

@@ -110,7 +110,21 @@ function EvalPageContent() {
   const token = session.token;
   const workspaceId = session.currentWorkspaceId;
   const requestedKbId = searchParams.get("kb") ?? "";
-  const [platform, setPlatform] = useState(false);
+  const requestedMode = searchParams.get("mode") ?? "";
+  const requestedTab = searchParams.get("tab") ?? "";
+  const requestedSnapshotId = searchParams.get("snapshot") ?? "";
+  const initialPlatformTab = requestedTab === "runs"
+    ? "运行记录"
+    : requestedTab === "workbench"
+      ? "工作台"
+      : requestedTab === "compare"
+        ? "对比分析"
+        : requestedTab === "regression"
+          ? "自动回归"
+          : requestedTab === "datasets"
+            ? "数据集"
+            : undefined;
+  const [platform, setPlatform] = useState(requestedMode !== "legacy");
   const [kbs, setKbs] = useState<KnowledgeBase[]>([]);
   const [kbId, setKbId] = useState("");
   const canUseEval = Boolean(!session.user?.is_demo && (session.user?.role === "admin" || kbs.length > 0 || session.currentWorkspace?.current_user_role === "owner" || session.currentWorkspace?.current_user_role === "admin"));
@@ -487,9 +501,9 @@ function EvalPageContent() {
         label="评测方式"
         value={platform ? "platform" : "legacy"}
         onChange={(value) => { if (confirmNavigation()) setPlatform(value === "platform"); }}
-        items={[{ id: "legacy", label: "即时评测与历史" }, { id: "platform", label: "版本化评测流水线" }]}
+        items={[{ id: "platform", label: "版本化评测流水线" }, { id: "legacy", label: "即时评测与历史" }]}
       />
-      {platform && <div className="space-y-4"><PlatformPanel key={contextKey} token={token!} kbId={kbId} canManage={canManagePlatform} /></div>}
+      {platform && <div className="space-y-4"><PlatformPanel key={contextKey} token={token!} kbId={kbId} canManage={canManagePlatform} initialTab={initialPlatformTab} initialSnapshotId={requestedSnapshotId} /></div>}
       <div hidden={platform} className="space-y-5">
 
       <section className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">

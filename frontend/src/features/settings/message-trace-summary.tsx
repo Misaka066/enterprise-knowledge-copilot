@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { TraceWaterfall } from "@/components/trace-waterfall";
 import { getFeedbackCaseTrace } from "@/lib/api/domains/feedback-cases";
 import { ApiError } from "@/lib/api/transport";
 import type { MessageTraceBody } from "@/lib/api/types";
@@ -59,9 +60,13 @@ export function MessageTraceSummary({ token, caseId }: { token: string; caseId: 
 
   const claims = trace.verification.claims;
   const unsupported = claims.filter((claim) => claim.verdict !== "supported").length;
+  const hasWaterfall = Boolean(
+    trace.stages?.length || trace.invocations?.length || trace.failover_events?.length,
+  );
   return (
     <section aria-label="执行记录" className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
       <h3 className="font-semibold text-slate-950">执行记录</h3>
+      {hasWaterfall ? <TraceWaterfall trace={trace} /> : null}
       <dl className="grid gap-2 text-xs text-slate-700 sm:grid-cols-2">
         <div><dt className="text-slate-500">实际检索的问题（已脱敏）</dt><dd className="text-slate-950">{trace.question.planned || "（无）"}{trace.question.resolution ? ` · ${trace.question.resolution}` : ""}</dd></div>
         <div><dt className="text-slate-500">路径</dt><dd>{trace.route} / {trace.path}</dd></div>

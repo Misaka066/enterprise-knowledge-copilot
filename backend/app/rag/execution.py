@@ -329,6 +329,29 @@ class _TurnRecorder:
 
     rounds: list[RetrievalRound] = field(default_factory=list)
     contexts: list[RagContextState] = field(default_factory=list)
+    started_at: float = field(default_factory=time.perf_counter)
+    stages: list[dict[str, Any]] = field(default_factory=list)
+
+    def record_stage(
+        self,
+        name: str,
+        label: str,
+        started: float,
+        *,
+        status: str = "ok",
+        meta: dict[str, Any] | None = None,
+    ) -> None:
+        now = time.perf_counter()
+        self.stages.append(
+            {
+                "name": name,
+                "label": label,
+                "start_ms": max(0, int((started - self.started_at) * 1000)),
+                "duration_ms": max(0, int((now - started) * 1000)),
+                "status": status,
+                "meta": dict(meta or {}),
+            }
+        )
 
 
 @dataclass(frozen=True)
@@ -466,6 +489,7 @@ def _execution_payload(
     return {
         **{key: getattr(summary, key) for key in performance_fields},
         "invocations": [asdict(record) for record in meter.records],
+        "failover_events": list(meter.failover_events),
         "answer_origin": "model" if any(record.counted and record.purpose in {
             "chat", "generation", "regenerate"} for record in meter.records) else "deterministic",
         "provider_performance_by_purpose": by_purpose,
@@ -515,6 +539,7 @@ def _turn_trace(
             answer=completed.answer,
             verification=completed.verification,
             execution=completed.execution,
+            stages=recorder.stages,
         )
     except Exception as exc:  # noqa: BLE001 - diagnostics must not fail a turn
         logger.warning("turn trace skipped: %s", type(exc).__name__)
@@ -962,6 +987,7 @@ class RagExecutionEngine:
             if meter.remaining_calls >= required:
                 previous_chunk_ids = {candidate.chunk_id for candidate in candidates}
                 if needs_retrieval:
+                    corr_ret_started = time.perf_counter()
                     recovery_anchors: tuple[str, ...] = ()
                     if planner_needed:
                         recovery_queries, route, recovery_anchors = await self._recovery_plan(
@@ -999,6 +1025,12 @@ class RagExecutionEngine:
                         **recovery_anchor_kwargs,
                     )
                     if recorder is not None:
+                        recorder.record_stage(
+                            "corrective_retrieval",
+                            "纠错补查与重排",
+                            corr_ret_started,
+                            meta={"queries": len(recovery_queries), "candidates": len(candidates)},
+                        )
                         recorder.rounds.append(
                             RetrievalRound(
                                 "corrective",
@@ -1241,11 +1273,29 @@ class RagExecutionEngine:
                     )
                     return
                 yield RagProgress("retrieving")
+                plan_started = time.perf_counter()
                 planning = await self._stage_plan(request)
+                recorder.record_stage(
+                    "query_plan",
+                    "查询改写与规划",
+                    plan_started,
+                    meta={"path": planning.path, "subqueries": len(planning.queries)},
+                )
                 resolution = _question_resolution(request.question, planning)
                 route = planning.route
                 path = planning.path
+                ret_started = time.perf_counter()
                 retrieval = await self._stage_retrieve(request, planning)
+                recorder.record_stage(
+                    "retrieval",
+                    "混合检索与重排",
+                    ret_started,
+                    meta={
+                        "queries": len(retrieval.queries),
+                        "candidates": len(retrieval.candidates),
+                        "rerank_enabled": str(settings.get("rerank_provider") or "none") != "none",
+                    },
+                )
                 recorder.rounds.append(
                     RetrievalRound(
                         "initial",
@@ -1261,9 +1311,16 @@ class RagExecutionEngine:
                 # optional old dialogue can yield its budget to current evidence.
                 if path in {"history_planned", "memory_planned"}:
                     request = replace(request, question=planning.question)
+                pack_started = time.perf_counter()
                 context = self._stage_context(
                     request, candidates,
                     queries=planning.queries, history_required=planning.history_required,
+                )
+                recorder.record_stage(
+                    "context_pack",
+                    "上下文装入",
+                    pack_started,
+                    meta={"packed": len(context.candidates), "dropped": len(context.dropped)},
                 )
                 recorder.contexts.append(context)
                 messages = context.messages
@@ -1284,6 +1341,8 @@ class RagExecutionEngine:
                 else:
                     yield RagProgress("drafting")
                     yield RagProgress("generating")
+                    gen_started = time.perf_counter()
+                    first_piece_ms: int | None = None
                     provider = self.dependencies.llm_factory(settings, purpose="chat")
                     if not callable(getattr(provider, "stream", None)):
                         yield RagProgress(
@@ -1299,6 +1358,8 @@ class RagExecutionEngine:
                     async for piece in self._stream_provider_answer(
                         provider, messages, temperature=0
                     ):
+                        if first_piece_ms is None and piece:
+                            first_piece_ms = max(0, int((time.perf_counter() - gen_started) * 1000))
                         draft_parts.append(piece)
                         yield RagDelta(piece, provisional=True)
                     answer = "".join(draft_parts)
@@ -1307,9 +1368,27 @@ class RagExecutionEngine:
                         json.dumps(messages, ensure_ascii=False, default=str)
                     )
                     token_out = estimate_tokens(answer)
+                    recorder.record_stage(
+                        "generation",
+                        "模型生成回答",
+                        gen_started,
+                        meta={"ttft_ms": first_piece_ms, "token_out_est": token_out},
+                    )
                     if bool(settings.get("enable_verifier", True)):
                         yield RagProgress("verifying")
+                    ver_started = time.perf_counter()
                     verified = await self._stage_verify(request, answer, candidates)
+                    recorder.record_stage(
+                        "verification",
+                        "引用核验",
+                        ver_started,
+                        status="ok" if verified.verification.supported else "degraded",
+                        meta={
+                            "status": verified.verification.status,
+                            "claims_supported": verified.verification.claims_supported,
+                            "claims_total": verified.verification.claims_total,
+                        },
+                    )
                     answer = verified.checked_answer
                     verification = verified.verification
                     yield RagVerification(

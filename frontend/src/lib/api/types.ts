@@ -512,6 +512,38 @@ export type MessageTraceCandidate = {
   neighbor_of: string | null;
 };
 
+export type MessageTraceStage = {
+  name: string;
+  label: string;
+  start_ms: number;
+  duration_ms: number;
+  status: string;
+  meta?: Record<string, unknown>;
+};
+
+export type MessageTraceInvocation = {
+  purpose: string;
+  capability: string;
+  provider: string | null;
+  model: string | null;
+  route_id: string | null;
+  attempt: number;
+  status: string;
+  latency_ms: number;
+  ttft_ms: number | null;
+  token_in: number;
+  token_out: number;
+  cost: number | null;
+};
+
+export type MessageTraceFailoverEvent = {
+  capability: string;
+  from: string;
+  to: string;
+  reason: string;
+  offset_ms?: number;
+};
+
 export type MessageTraceBody = {
   trace_version: number;
   route: string;
@@ -540,6 +572,12 @@ export type MessageTraceBody = {
     by_purpose: Record<string, number>;
     corrections: number;
   };
+  total_latency_ms?: number;
+  ttft_ms?: number | null;
+  stages?: MessageTraceStage[];
+  invocations?: MessageTraceInvocation[];
+  failover_count?: number;
+  failover_events?: MessageTraceFailoverEvent[];
 };
 
 export type MessageTrace = {
@@ -593,6 +631,7 @@ export type AgentStep = {
   arguments: Record<string, unknown>;
   result: Record<string, unknown>;
   error: string | null;
+  duration_ms?: number | null;
 };
 
 export type Approval = {
@@ -626,6 +665,7 @@ export type AgentRun = {
   model_cost: number;
   created_at: string;
   updated_at: string;
+  total_duration_ms?: number | null;
   steps: AgentStep[];
   approvals: Approval[];
 };
@@ -683,6 +723,11 @@ export type AgentRunStreamEvent =
   | { type: "error"; code: string; message: string }
   | { type: "done"; run_id: string; status: AgentRun["status"] };
 
+export type FallbackRoute = {
+  connection_id: string;
+  model: string;
+};
+
 export type AppSettings = {
   llm_provider: string;
   llm_base_url: string;
@@ -690,6 +735,7 @@ export type AppSettings = {
   llm_model: string;
   llm_max_output_tokens: number;
   llm_connection_id: string | null;
+  llm_fallback_routes?: FallbackRoute[];
   llm_pricing_mode: "catalog" | "custom";
   llm_input_cost_per_million: number;
   llm_output_cost_per_million: number;
@@ -717,6 +763,7 @@ export type AppSettings = {
   rerank_api_key_set: boolean;
   rerank_model: string;
   rerank_connection_id: string | null;
+  rerank_fallback_routes?: FallbackRoute[];
   enable_query_rewrite: boolean;
   enable_verifier: boolean;
   enable_llm_contextualizer: boolean;

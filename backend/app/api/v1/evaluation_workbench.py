@@ -23,6 +23,11 @@ async def samples(knowledge_base_id: uuid.UUID, user=Depends(get_current_user), 
     return await _call(operations.list_samples, db, user, knowledge_base_id)
 
 
+@router.get("/sampling")
+async def get_sampling(knowledge_base_id: uuid.UUID, user=Depends(get_current_user), db=Depends(get_db)):
+    return await _call(operations.get_sampling_policy, db, user, knowledge_base_id)
+
+
 @router.post("/sampling")
 async def sampling(p: SamplingPolicyInput, user=Depends(get_current_user), db=Depends(get_db)):
     return await _call(operations.configure_sampling, db, user, p)

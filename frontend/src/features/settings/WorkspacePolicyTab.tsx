@@ -1,45 +1,16 @@
 "use client";
 
-import { useId } from "react";
-import type { ProviderConnection, WorkspaceAiPolicy } from "@/lib/api/types";
+import type { FallbackRoute, ProviderConnection, WorkspaceAiPolicy } from "@/lib/api/types";
 import { Alert } from "@/components/ui/alert";
 import { Input, Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ModelCombobox } from "./model-combobox";
 import { policyPresets, providerKindLabels, usd } from "./settings-constants";
-
-function ConnectionModelField({
-  label,
-  connection,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  connection: ProviderConnection | undefined;
-  value: string;
-  onChange: (value: string) => void;
-  disabled: boolean;
-}) {
-  const listId = useId();
-  const discovered = new Set(connection?.discovered_models ?? []);
-  const verified = new Set(connection?.verified_models ?? []);
-  return (<>
-    <Input
-      label={label}
-      list={connection?.available_models.length ? listId : undefined}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      disabled={disabled || !connection}
-      placeholder={connection ? "搜索或手动填写模型 ID" : "请先选择连接"}
-      helperText={connection ? `${connection.available_models.length} 个候选；目录不可用时可按服务文档手动填写。` : undefined}
-    />
-    {connection?.available_models.length ? <datalist id={listId}>{connection.available_models.map((model) => <option key={model} value={model}>{discovered.has(model) && verified.has(model) ? "供应商目录 · 真实验证" : verified.has(model) ? "真实验证" : "供应商目录"}</option>)}</datalist> : null}
-  </>);
-}
 
 type Props = {
   policy: WorkspaceAiPolicy;
   connections: ProviderConnection[];
+  platformFallbackRoutes?: FallbackRoute[];
   canEdit: boolean;
   isPlatformAdmin: boolean;
   validationError: string;
@@ -49,6 +20,7 @@ type Props = {
 export function WorkspacePolicyTab({
   policy,
   connections,
+  platformFallbackRoutes = [],
   canEdit,
   isPlatformAdmin,
   validationError,
@@ -59,6 +31,20 @@ export function WorkspacePolicyTab({
   );
   const primaryConnection = connections.find((item) => item.id === policy.primary_connection_id);
   const fallbackConnection = connections.find((item) => item.id === policy.fallback_connection_id);
+  const effectiveFailoverChain = [
+    ...(policy.fallback_connection_id && policy.fallback_model.trim()
+      ? [{ label: `${fallbackConnection?.name ?? "工作区备用连接"} / ${policy.fallback_model.trim()}`, source: "工作区优先备选" }]
+      : []),
+    ...platformFallbackRoutes
+      .filter((item) => item.connection_id && item.model.trim())
+      .map((item, idx) => {
+        const conn = connections.find((c) => c.id === item.connection_id);
+        return {
+          label: `${conn?.name ?? "平台连接"} / ${item.model.trim()}`,
+          source: `平台备选 ${idx + 1}`,
+        };
+      }),
+  ];
 
   return (
     <div className="space-y-6">
@@ -143,18 +129,30 @@ export function WorkspacePolicyTab({
             <option value="">沿用平台默认</option>
             {readyConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.name}</option>)}
           </Select>
-          <ConnectionModelField label="日常使用的模型" connection={primaryConnection} value={policy.primary_model} disabled={!canEdit} onChange={(value) => update("primary_model", value)} />
+          <ModelCombobox
+            label="日常使用的模型"
+            connection={primaryConnection}
+            value={policy.primary_model}
+            disabled={!canEdit || !primaryConnection}
+            onChange={(value) => update("primary_model", value)}
+          />
           <Select
-            label="预算紧张时的备用连接"
-            tooltip="当今日消费达到下方「节省模式」比例后，自动切换到的低成本备用模型服务连接。"
+            label="备选供应商连接（故障自动切换 / 预算降级）"
+            tooltip="当日常连接出现超时、限流、熔断、鉴权/欠费异常时自动切换至此连接；若配置了每日预算，消费达到节省模式比例后也会自动降级至此连接。留空则继承「检索策略」中的平台备选链。"
             value={policy.fallback_connection_id ?? ""}
             disabled={!canEdit}
             onChange={(event) => { update("fallback_connection_id", event.target.value || null); update("fallback_model", ""); }}
           >
-            <option value="">不启用备用模型</option>
+            <option value="">沿用平台备选链（不单独指定）</option>
             {readyConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.name}</option>)}
           </Select>
-          <ConnectionModelField label="备用模型" connection={fallbackConnection} value={policy.fallback_model} disabled={!canEdit} onChange={(value) => update("fallback_model", value)} />
+          <ModelCombobox
+            label="备用模型"
+            connection={fallbackConnection}
+            value={policy.fallback_model}
+            disabled={!canEdit || !fallbackConnection}
+            onChange={(value) => update("fallback_model", value)}
+          />
           <Input
             label="每日预算（USD）"
             tooltip="本工作区每天允许消耗的模型费用基准线（美元）。设为 0 表示不限制工作区预算。"
@@ -200,10 +198,17 @@ export function WorkspacePolicyTab({
             onChange={(event) => update("hard_threshold_percent", Number(event.target.value))}
           />
         </div>
-        <div className="mt-5 rounded-lg border border-brand-200/80 bg-brand-50/50 p-3.5 text-sm leading-relaxed text-slate-700">
-          {policy.daily_budget > 0
-            ? `每日预算为 ${usd.format(policy.daily_budget)}；使用达到 ${usd.format(policy.daily_budget * policy.soft_threshold_percent / 100)} 时切换到备用模型，达到 ${usd.format(policy.daily_budget * policy.hard_threshold_percent / 100)} 时暂停 AI 调用。知识库检索和历史记录仍可访问。`
-            : `当前未设置工作区预算上限；日常回答最多生成 ${policy.max_output_tokens} token。`}
+        <div className="mt-5 space-y-2 rounded-lg border border-brand-200/80 bg-brand-50/50 p-3.5 text-sm leading-relaxed text-slate-700">
+          <p>
+            {policy.daily_budget > 0
+              ? `每日预算为 ${usd.format(policy.daily_budget)}；使用达到 ${usd.format(policy.daily_budget * policy.soft_threshold_percent / 100)} 时切换到备用模型，达到 ${usd.format(policy.daily_budget * policy.hard_threshold_percent / 100)} 时暂停 AI 调用。知识库检索和历史记录仍可访问。`
+              : `当前未设置工作区预算上限；日常回答最多生成 ${policy.max_output_tokens} token。`}
+          </p>
+          <p className="text-xs text-slate-600">
+            {effectiveFailoverChain.length
+              ? `故障自动切换顺位：${effectiveFailoverChain.map((item) => `${item.label}（${item.source}）`).join(" → ")}`
+              : "当前未配置故障备选模型；可在上方指定工作区备用连接，或在「检索策略 → 生成模型默认值」配置平台级多备选供应商链。"}
+          </p>
         </div>
         {validationError && <Alert variant="warning" className="mt-4">{validationError}</Alert>}
       </section>

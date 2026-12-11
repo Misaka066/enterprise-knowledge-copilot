@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { SectionTabs } from '@/components/ui/section-tabs';
 import { Checkbox } from '@/components/ui/toggle';
+import { formatTaskLabel } from './task-results';
 
 type ObjectValue = Record<string, unknown>;
 type Scope = { token: string; kbId: string };
@@ -45,6 +46,13 @@ const labels: Record<string, string> = {
   acceptance_requires_shared_budget_domain: '联合验收任务必须属于同一累计预算', acceptance_task_scope_mismatch: '所选验收任务不属于当前知识库或已不可用',
   agreement: '人机一致率', agreement_rate: '一致率', reviewed: '已复核', total: '总数', matched: '一致数',
   knowledge: '知识与数据', reasoning: '检索与推理', engineering: '工具与工程', evaluation: '评测与标注',
+  experiment_requires_fixed_route: '最终验收实验要求单一固定路由，请先关闭备用切换或选择「开发调优」用途',
+  experiment_model_unavailable: '所选实验模型不在连接可用模型目录中，请先刷新模型目录',
+  experiment_price_not_approved: '所选实验模型缺少已批准的价格依据，请先在「模型与连接」批准价格',
+  experiment_rerank_disabled: '当前平台未启用精排服务，请在参数中指定 rerank_connection_id',
+  experiment_configuration_changed: '基础配置在创建后发生了变更，请重新创建实验',
+  sampling_not_enabled: '请先勾选「启用采样」并保存采样策略后再立即采集',
+  online_dataset_required: '采样目标必须是「现网回流」用途的数据集',
 };
 function display(value: unknown): string { return value == null ? '未知' : typeof value === 'boolean' ? (value ? '是' : '否') : String(value); }
 function label(value: unknown): string {
@@ -182,11 +190,29 @@ function ExperimentPanel({ token, kbId, budgets, prompts, experiments, datasets,
   const action = useAction();
   const selectedVersion = versions.data.find(row => row.id === version);
   const isAgent = ['agent', 'agent_contract'].includes(datasets.data.find(row => row.id === dataset)?.kind ?? '');
+  const availableModules: Module[] = isAgent ? ['planning', 'generation', 'verification', 'memory'] : (Object.keys(modules) as Module[]);
   const compatibleSources = tasks.data.filter(task => task.status === 'completed' && task.dataset_version_id === version && task.snapshot_id === (isAgent ? null : snapshot || selectedVersion?.snapshot_id || null) && task.config?.mode !== 'replay');
   const canAccept = mode === 'end_to_end' && ['core', 'online'].includes(selectedVersion?.evaluation_config?.dataset_role ?? '');
   const ready = !datasets.loading && !budgets.loading && !prompts.loading && !versions.loading && !snapshots.loading && !datasets.error && !budgets.error && !prompts.error && !snapshots.error;
+  const missingHints: string[] = [];
+  if (!name.trim()) missingHints.push('填写实验名称');
+  if (!dataset) missingHints.push('选择实验数据集');
+  else if (!selectedVersion) missingHints.push('选择冻结版本');
+  if (!budgets.data.some(row => row.id === budget)) missingHints.push('选择累计预算');
+  if (!validNumber(cost, 0.0001, 100)) missingHints.push('填写实验任务预算上限（0.0001–100 USD）');
+  if (selectedVersion && !isAgent && !snapshot && !selectedVersion.snapshot_id) missingHints.push('选择知识快照');
+  if (mode === 'replay' && !compatibleSources.some(row => row.id === source)) missingHints.push('选择兼容的回放来源任务');
   const valid = ready && name.trim() && selectedVersion && selectedVersion.kind !== 'agent_contract' && budgets.data.some(row => row.id === budget) && validNumber(cost, 0.0001, 100) && (isAgent || snapshot || selectedVersion.snapshot_id) && (purpose !== 'acceptance' || canAccept) && (mode !== 'replay' || (!tasks.loading && compatibleSources.some(row => row.id === source)));
-  return <div className="space-y-4"><Card><CardHeader><CardTitle>创建 A/B 实验</CardTitle><p className="text-sm text-slate-600">固定题集、快照和累计预算，比较所选模块的两个变体。</p></CardHeader><CardContent>
+  const hasRunningExperiments = experiments.data.some(row => ['queued', 'running'].includes(row.status));
+  useEffect(() => {
+    if (!hasRunningExperiments) return;
+    const timer = setInterval(() => {
+      experiments.refresh();
+      tasks.refresh();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [hasRunningExperiments, experiments, tasks]);
+  return <div className="space-y-4"><Card><CardHeader><CardTitle>创建 A/B 实验</CardTitle><p className="text-sm text-slate-600">固定题集、快照和累计预算，比较所选模块的两个变体。开发调优实验会自动锁定单一候选模型（不触发备选切换）。</p></CardHeader><CardContent>
     {[['数据集', datasets], ['知识快照', snapshots], ['预算', budgets], ['Prompt', prompts], ['来源任务', tasks]] .map(([name, resource]) => <LoadState key={String(name)} name={String(name)} resource={resource as Remote<unknown>}/>)}
     {!budgets.loading && !budgets.error && !budgets.data.length && <Alert>请先创建累计预算。<Button variant="ghost" size="sm" onClick={goToBudget}>前往累计预算</Button></Alert>}
     <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (valid) void action.run(signal => apiPost(`${prefix}/experiments`, {
@@ -202,18 +228,21 @@ function ExperimentPanel({ token, kbId, budgets, prompts, experiments, datasets,
           {!isAgent && <Select label="实验知识快照" value={snapshot} onChange={e => setSnapshot(e.target.value)} disabled={snapshots.loading}><option value="">{selectedVersion?.snapshot_id ? '使用版本默认快照' : '选择知识快照'}</option>{snapshots.data.map(row => <option key={row.id} value={row.id}>{row.name} · {row.business_date}</option>)}</Select>}
           <Select label="实验累计预算" value={budget} onChange={e => setBudget(e.target.value)} disabled={budgets.loading} required><option value="">选择预算</option>{budgets.data.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
           <Select label="执行方式" value={mode} onChange={e => { setMode(e.target.value as typeof mode); setSource(''); if (e.target.value === 'replay') setPurpose('development'); }}><option value="end_to_end">完整链路</option><option value="replay">模块回放</option></Select>
-          <Select label="实验模块" value={module} onChange={e => { setModule(e.target.value as Module); setPromptIds({ A: '', B: '' }); setParameters({ A: '{}', B: '{}' }); }} >{Object.entries(modules).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select>
+          <Select label="实验模块" value={module} onChange={e => { setModule(e.target.value as Module); setPromptIds({ A: '', B: '' }); setParameters({ A: '{}', B: '{}' }); }} >{availableModules.map(key => <option key={key} value={key}>{modules[key]}</option>)}</Select>
           <Select label="实验用途" value={purpose} onChange={e => setPurpose(e.target.value)} helperText="最终验收需使用核心或回流版本并执行完整链路。"><option value="development">开发调优</option><option value="acceptance" disabled={!canAccept}>最终验收</option></Select>
           <Select label="每个变体重复次数" value={repeats} onChange={e => setRepeats(e.target.value)}>{[1, 2, 3].map(value => <option key={value} value={value}>{value} 次</option>)}</Select>
           <Input label="实验任务预算上限（USD）" type="number" min="0.0001" max="100" step="any" value={cost} onChange={e => setCost(e.target.value)} required/>
-          {mode === 'replay' && <Select label="回放来源任务" value={source} onChange={e => setSource(e.target.value)} disabled={tasks.loading} required helperText="仅列出题集版本和快照相同、已完成的完整链路任务。"><option value="">{compatibleSources.length ? '选择来源任务' : '没有兼容的来源任务'}</option>{compatibleSources.map(row => <option key={row.id} value={row.id}>{row.id} · {label(row.status)}</option>)}</Select>}
+          {mode === 'replay' && <Select label="回放来源任务" value={source} onChange={e => setSource(e.target.value)} disabled={tasks.loading} required helperText="仅列出题集版本和快照相同、已完成的完整链路任务。"><option value="">{compatibleSources.length ? '选择来源任务' : '没有兼容的来源任务'}</option>{compatibleSources.map(row => <option key={row.id} value={row.id}>{formatTaskLabel(row)}</option>)}</Select>}
         </div>
         <LoadState resource={versions} name="冻结版本"/>
         <div className="grid gap-4 sm:grid-cols-2">{(['A', 'B'] as const).map(key => <fieldset key={key} className="min-w-0 space-y-3 rounded-lg border border-slate-200 p-4"><legend className="px-1 text-sm font-medium">变体 {key}</legend>
           {promptModules.includes(module as PromptModule) && <Select label={`变体 ${key} Prompt`} value={promptIds[key]} onChange={e => setPromptIds(current => ({ ...current, [key]: e.target.value }))}><option value="">使用默认 Prompt</option>{prompts.data.filter(row => row.module === module).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>}
-          <details><summary className="cursor-pointer text-sm text-brand-700">高级：变体 {key} 参数</summary><Textarea className="mt-3 font-mono" label={`变体 ${key} 参数（JSON 对象）`} rows={6} value={parameters[key]} onChange={e => setParameters(current => ({ ...current, [key]: e.target.value }))} helperText="仅填写所选模块的配置覆盖；空对象使用默认配置。"/></details>
+          <details><summary className="cursor-pointer text-sm text-brand-700">高级：变体 {key} 参数</summary><Textarea className="mt-3 font-mono" label={`变体 ${key} 参数（JSON 对象）`} rows={6} value={parameters[key]} onChange={e => setParameters(current => ({ ...current, [key]: e.target.value }))} helperText={module === 'retrieval' ? '常用参数：vector_top_k、keyword_top_k、fusion_method、fusion_vector_alpha、rerank_pool_size。' : module === 'rerank' ? '常用参数：rerank_connection_id、rerank_model、rerank_top_k、rerank_fusion_mode。' : '常用参数：llm_connection_id、llm_model、temperature、llm_max_output_tokens；空对象使用默认配置。'}/></details>
         </fieldset>)}</div>
-        <Button type="submit" disabled={!valid}>创建实验</Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={!valid}>创建实验</Button>
+          {!valid && missingHints.length > 0 ? <span className="text-xs text-slate-500">还需：{missingHints.join('、')}</span> : null}
+        </div>
       </fieldset>
     </form>
   </CardContent></Card><div className="flex items-center justify-between"><h3 className="text-sm font-semibold">实验记录</h3><Button size="sm" variant="ghost" disabled={experiments.loading} onClick={() => { experiments.refresh(); tasks.refresh(); budgets.refresh(); }}>刷新实验</Button></div><LoadState resource={experiments} name="实验"/>
@@ -230,7 +259,7 @@ function JointAcceptance({ token, kbId, tasks }: Scope & { tasks: Remote<Evaluat
   return <Card><CardHeader><CardTitle>最终联合验收</CardTitle><p className="text-sm text-slate-600">选择同一候选的 1–4 个已完成任务，检查核心与回流的 RAG、Agent 四组。单个实验比较不代表最终达标。</p></CardHeader><CardContent className="space-y-4">
     <LoadState resource={tasks} name="验收任务"/><Feedback action={action}/>
     <fieldset disabled={action.busy || tasks.loading} className="min-w-0 space-y-2"><legend className="mb-2 text-sm font-medium">联合验收任务（最多 4 个）</legend>
-      {completed.map(task => <label key={task.id} className="flex min-h-10 items-start gap-2 break-all text-sm"><Checkbox className="mt-1" checked={ids.includes(task.id)} disabled={!ids.includes(task.id) && ids.length >= 4} onChange={e => { setSelected(e.target.checked ? [...ids, task.id] : ids.filter(id => id !== task.id)); setReport(null); }}/><span>{task.id} · {task.kind === 'mixed' ? 'RAG + Agent' : task.kind === 'rag' ? 'RAG' : task.kind === 'agent' ? 'Agent 业务场景' : task.kind}</span></label>)}
+      {completed.map(task => <label key={task.id} className="flex min-h-10 items-start gap-2 break-all text-sm"><Checkbox className="mt-1" checked={ids.includes(task.id)} disabled={!ids.includes(task.id) && ids.length >= 4} onChange={e => { setSelected(e.target.checked ? [...ids, task.id] : ids.filter(id => id !== task.id)); setReport(null); }}/><span>{formatTaskLabel(task)}</span></label>)}
       {!tasks.loading && !tasks.error && !completed.length && <p className="text-sm text-slate-500">尚无已完成任务可供联合验收。</p>}
     </fieldset>
     <Button disabled={action.busy || tasks.loading || !!tasks.error || ids.length < 1 || ids.length > 4} onClick={() => void action.run(signal => apiPost<ObjectValue>(`${prefix}/acceptance`, { knowledge_base_id: kbId, task_ids: ids }, token, signal), '联合验收检查已完成。', setReport)}>检查联合验收</Button>
@@ -255,13 +284,32 @@ function ExperimentRecord({ token, experiment, refresh }: { token: string; exper
 
 function SamplePanel({ token, kbId, datasets }: Scope & { datasets: Remote<Dataset[]> }) {
   const samples = useRemote<Sample[]>(useCallback(signal => apiGet(`${prefix}/samples?knowledge_base_id=${encodeURIComponent(kbId)}`, token, signal), [token, kbId]), []);
+  const savedPolicy = useRemote<{ enabled?: boolean; dataset_id?: string | null; last_collected_at?: string | null } | null>(
+    useCallback(
+      (signal) =>
+        apiGet<{ enabled?: boolean; dataset_id?: string | null; last_collected_at?: string | null }>(
+          `${prefix}/sampling?knowledge_base_id=${encodeURIComponent(kbId)}`,
+          token,
+          signal,
+        ).catch(() => null),
+      [token, kbId],
+    ),
+    null,
+  );
   const [dataset, setDataset] = useState(''), [enabled, setEnabled] = useState(false), [collection, setCollection] = useState<unknown>(undefined);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    if (hydrated || savedPolicy.loading || !savedPolicy.data) return;
+    setEnabled(Boolean(savedPolicy.data.enabled));
+    setDataset(savedPolicy.data.dataset_id ?? '');
+    setHydrated(true);
+  }, [hydrated, savedPolicy.data, savedPolicy.loading]);
   const policy = useAction(), collect = useAction();
   const targets = datasets.data.filter(row => row.evaluation_config?.dataset_role === 'online' && row.kind !== 'agent_contract');
   const validTarget = !dataset || targets.some(row => row.id === dataset);
-  return <div className="space-y-4"><Card><CardHeader><CardTitle>设置回流采样</CardTitle><p className="text-sm text-slate-600">目标为 100 条独立样本；标注后才能用于评测。</p></CardHeader><CardContent className="space-y-4">
+  return <div className="space-y-4"><Card><CardHeader><CardTitle>设置回流采样</CardTitle><p className="text-sm text-slate-600">目标为 100 条独立样本；标注后才能用于评测。{savedPolicy.data?.last_collected_at ? ` 上次采集：${new Date(savedPolicy.data.last_collected_at).toLocaleString('zh-CN')}` : ''}</p></CardHeader><CardContent className="space-y-4">
     <LoadState resource={datasets} name="数据集"/><Feedback action={policy}/><Feedback action={collect}/>
-    <form onSubmit={event => { event.preventDefault(); if (validTarget) void policy.run(signal => apiPost(`${prefix}/sampling`, { knowledge_base_id: kbId, enabled, target_size: 100, dataset_id: dataset || null }, token, signal), '采样策略已保存。', datasets.refresh); }}>
+    <form onSubmit={event => { event.preventDefault(); if (validTarget) void policy.run(signal => apiPost(`${prefix}/sampling`, { knowledge_base_id: kbId, enabled, target_size: 100, dataset_id: dataset || null }, token, signal), '采样策略已保存。', () => { datasets.refresh(); savedPolicy.refresh(); }); }}>
       <fieldset disabled={policy.busy || collect.busy} className="min-w-0 space-y-4">
         <Select label="采样目标题集" value={dataset} onChange={e => setDataset(e.target.value)} disabled={datasets.loading} helperText="仅可选择现网回流集合；自动创建的集合支持 RAG + Agent。"><option value="">沿用已有策略或自动创建回流集合</option>{targets.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
         <label className="flex min-h-11 items-center gap-2 text-sm"><Checkbox checked={enabled} onChange={e => setEnabled(e.target.checked)}/>启用采样</label>
@@ -289,7 +337,7 @@ function SampleEditor({ token, sample, refresh }: { token: string; sample: Sampl
 function ReviewPanel({ token, tasks }: { token: string; tasks: Remote<EvaluationTask[]> }) {
   const [taskId, setTaskId] = useState('');
   const selectedTask = tasks.data.find(row => row.id === taskId);
-  return <div className="space-y-4"><LoadState resource={tasks} name="任务"/><Select label="复核任务" value={taskId} onChange={e => setTaskId(e.target.value)} disabled={tasks.loading}><option value="">选择评测任务</option>{tasks.data.map(row => <option key={row.id} value={row.id}>{row.id} · {label(row.status)}</option>)}</Select>
+  return <div className="space-y-4"><LoadState resource={tasks} name="任务"/><Select label="复核任务" value={taskId} onChange={e => setTaskId(e.target.value)} disabled={tasks.loading}><option value="">选择评测任务</option>{tasks.data.map(row => <option key={row.id} value={row.id}>{formatTaskLabel(row)}</option>)}</Select>
     {selectedTask ? <TaskReviews key={selectedTask.id} token={token} task={selectedTask}/> : <p className="text-sm text-slate-500">选择任务查看随机抽检、重点复核与人机一致率。</p>}
   </div>;
 }
@@ -348,7 +396,7 @@ function IssueCreate({ token, tasks, refresh }: { token: string; tasks: Remote<E
   return <Card><CardHeader><CardTitle>从失败题目创建问题</CardTitle></CardHeader><CardContent>
     <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (current && categories.includes(category)) void action.run(signal => apiPost(`${prefix}/tasks/${encodeURIComponent(taskId)}/issues`, { case_id: caseId, category, note }, token, signal), '评测问题已创建。', () => { setCaseId(''); setCategory(''); setNote(''); refresh(); }); }}>
       <Feedback action={action}/><fieldset disabled={action.busy || tasks.loading} className="min-w-0 space-y-3">
-        <Select label="问题来源任务" value={taskId} onChange={e => { setTaskId(e.target.value); setCaseId(''); }} required><option value="">选择评测任务</option>{tasks.data.map(row => <option key={row.id} value={row.id}>{row.id} · {label(row.status)}</option>)}</Select>
+        <Select label="问题来源任务" value={taskId} onChange={e => { setTaskId(e.target.value); setCaseId(''); }} required><option value="">选择评测任务</option>{tasks.data.map(row => <option key={row.id} value={row.id}>{formatTaskLabel(row)}</option>)}</Select>
         <Select label="失败题目" value={caseId} onChange={e => setCaseId(e.target.value)} disabled={!task} required><option value="">{task && !failed.length ? '此任务未返回可关联的失败题目' : '选择失败题目'}</option>{failed.map(row => <option key={String(row.case_id)} value={String(row.case_id)}>{String(row.question ?? row.case_id)} · {String(row.case_id)}</option>)}</Select>
         {current && <p className="whitespace-pre-wrap break-words text-sm text-slate-600">{display(current.generated_answer ?? current.answer ?? current.final_answer ?? current.error ?? current.unscorable_reason)}</p>}
         <Select label="问题归因" value={category} onChange={e => setCategory(e.target.value)} required><option value="">选择归因</option>{categories.map(key => <option key={key} value={key}>{labels[key]}</option>)}</Select>
@@ -364,7 +412,7 @@ function IssueEditor({ token, issue, tasks, refresh }: { token: string; issue: I
   return <Card><CardHeader><CardTitle>{issue.case_id} · {label(issue.category)}</CardTitle></CardHeader><CardContent>
     <form className="space-y-4" onSubmit={event => { event.preventDefault(); void action.run(signal => requestJson('PUT', `${prefix}/issues/${encodeURIComponent(issue.id)}`, { status, fix: parseObject(fix, '修复记录'), regression_task_id: regression || null, note }, { token, signal }), '问题处理记录已保存。', refresh); }}>
       <Feedback action={action}/><fieldset disabled={action.busy} className="min-w-0 space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2"><Select label={`问题 ${issue.case_id} 状态`} value={status} onChange={e => setStatus(e.target.value)}>{Object.entries(issueStatuses).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select><Select label={`问题 ${issue.case_id} 回归任务`} value={regression} onChange={e => setRegression(e.target.value)}><option value="">尚未关联回归任务</option>{regression && !tasks.some(row => row.id === regression) && <option value={regression}>已关联任务 · {regression}</option>}{tasks.map(row => <option key={row.id} value={row.id}>{row.id} · {label(row.status)}</option>)}</Select></div>
+        <div className="grid gap-4 sm:grid-cols-2"><Select label={`问题 ${issue.case_id} 状态`} value={status} onChange={e => setStatus(e.target.value)}>{Object.entries(issueStatuses).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select><Select label={`问题 ${issue.case_id} 回归任务`} value={regression} onChange={e => setRegression(e.target.value)}><option value="">尚未关联回归任务</option>{regression && !tasks.some(row => row.id === regression) && <option value={regression}>已关联任务 · {regression}</option>}{tasks.map(row => <option key={row.id} value={row.id}>{formatTaskLabel(row)}</option>)}</Select></div>
         <Textarea label={`问题 ${issue.case_id} 处理说明`} value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={4000}/>
         <details><summary className="cursor-pointer text-sm text-brand-700">高级：修复记录</summary><Textarea label={`问题 ${issue.case_id} 修复记录（JSON 对象）`} value={fix} onChange={e => setFix(e.target.value)} rows={5}/></details>
         <Button variant="secondary" type="submit">保存问题处理</Button>

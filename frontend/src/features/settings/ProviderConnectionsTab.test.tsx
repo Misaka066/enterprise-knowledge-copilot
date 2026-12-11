@@ -208,4 +208,26 @@ describe("ProviderConnectionsTab", () => {
     fireEvent.click(reopened.getByRole("button", { name: "确认删除密钥" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "删除 API Key" })).not.toBeInTheDocument());
   });
+
+  it("lets admins expand, search, and pick discovered models in the connection drawer", () => {
+    hookState.connections = [
+      {
+        ...connection,
+        available_models: ["deepseek-chat", "gpt-4o", "qwen-max"],
+        discovered_models: ["deepseek-chat", "gpt-4o", "qwen-max"],
+        verified_models: ["gpt-4o"],
+      },
+    ];
+    renderTab();
+    openConnectionDrawer();
+
+    fireEvent.click(screen.getByRole("button", { name: /下拉查看全部/ }));
+    fireEvent.change(screen.getByLabelText("筛选已获取模型"), { target: { value: "qwen" } });
+    fireEvent.click(screen.getByRole("button", { name: /qwen-max/ }));
+    expect(screen.getByRole("combobox", { name: "验证模型" })).toHaveValue("qwen-max");
+
+    fireEvent.click(screen.getByRole("button", { name: "展开「验证模型」模型列表" }));
+    fireEvent.click(screen.getByRole("option", { name: /deepseek-chat/ }));
+    expect(screen.getByRole("combobox", { name: "验证模型" })).toHaveValue("deepseek-chat");
+  });
 });

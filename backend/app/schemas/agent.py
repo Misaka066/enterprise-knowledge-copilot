@@ -39,6 +39,7 @@ class AgentStepOut(BaseModel):
     arguments: dict[str, Any]
     result: dict[str, Any]
     error: str | None
+    duration_ms: int | None = None
 
 
 class ApprovalOut(BaseModel):
@@ -76,6 +77,7 @@ class AgentRunOut(BaseModel):
     model_cost: float = 0
     created_at: datetime
     updated_at: datetime
+    total_duration_ms: int | None = None
     steps: list[AgentStepOut] = Field(default_factory=list)
     approvals: list[ApprovalOut] = Field(default_factory=list)
 

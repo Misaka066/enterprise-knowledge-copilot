@@ -66,13 +66,55 @@ def _sse(payload: dict) -> str:
     return f"{prefix}data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+_ADMIN_ONLY_EXECUTION_KEYS = frozenset(
+    {
+        "latency_ms",
+        "ttft_ms",
+        "provider_ttft_ms",
+        "provider_tpot_ms",
+        "cost",
+        "invocations",
+        "failover_events",
+        "failover_count",
+        "stages",
+        "model_calls",
+        "call_limit",
+        "calls_by_purpose",
+        "corrections",
+        "token_in",
+        "token_out",
+    }
+)
+
+
+def _sanitize_sse_event(payload: dict, *, include_admin_metrics: bool) -> dict:
+    if include_admin_metrics or not isinstance(payload, dict):
+        return payload
+    cleaned = dict(payload)
+    cleaned.pop("latency_ms", None)
+    cleaned.pop("cost", None)
+    execution = cleaned.get("execution")
+    if isinstance(execution, dict):
+        filtered_exec = {
+            k: v for k, v in execution.items() if k not in _ADMIN_ONLY_EXECUTION_KEYS
+        }
+        if filtered_exec:
+            cleaned["execution"] = filtered_exec
+        else:
+            cleaned.pop("execution", None)
+    return cleaned
+
+
 async def _encode_sse(
-    events: AsyncIterator[dict], first_event: dict
+    events: AsyncIterator[dict],
+    first_event: dict,
+    *,
+    include_admin_metrics: bool = True,
 ) -> AsyncIterator[str]:
     try:
-        yield _sse(first_event)
+        yield _sse(_sanitize_sse_event(first_event, include_admin_metrics=include_admin_metrics))
         async for event in events:
-            yield _sse(event)
+            yield _sse(_sanitize_sse_event(event, include_admin_metrics=include_admin_metrics))
     finally:
         await events.aclose()
 
@@ -97,7 +139,11 @@ def _stream_resume_error(exc: Exception) -> HTTPException:
     )
 
 
-async def _streaming_response(events: AsyncIterator[dict]) -> StreamingResponse:
+async def _streaming_response(
+    events: AsyncIterator[dict],
+    *,
+    include_admin_metrics: bool = True,
+) -> StreamingResponse:
     try:
         first_event = await anext(events)
     except StopAsyncIteration as exc:
@@ -110,7 +156,7 @@ async def _streaming_response(events: AsyncIterator[dict]) -> StreamingResponse:
         await events.aclose()
         raise
     return StreamingResponse(
-        _encode_sse(events, first_event),
+        _encode_sse(events, first_event, include_admin_metrics=include_admin_metrics),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",
@@ -136,7 +182,10 @@ async def _resume_buffered_stream(
         workspace_id=workspace_id,
         demo_session_id=context.demo_session_id,
     )
-    return await _streaming_response(events)
+    return await _streaming_response(
+        events,
+        include_admin_metrics=(context.user.role == "admin" and not context.is_demo),
+    )
 
 
 async def _require_workspace_access(
@@ -274,7 +323,10 @@ async def _stream_turn(
         source_factory=source_factory,
         idempotency_key=idempotency_key,
     )
-    return await _streaming_response(events)
+    return await _streaming_response(
+        events,
+        include_admin_metrics=(context.user.role == "admin" and not context.is_demo),
+    )
 
 
 @router.post("/knowledge-bases/{kb_id}/chat")
@@ -503,7 +555,12 @@ async def list_workspace_conversations(
     ]
 
 
-async def _conversation_detail(conversation: Conversation, db: AsyncSession) -> ConversationOut:
+async def _conversation_detail(
+    conversation: Conversation,
+    db: AsyncSession,
+    *,
+    include_admin_metrics: bool = False,
+) -> ConversationOut:
     messages = list(
         await db.scalars(
             select(Message)
@@ -627,8 +684,8 @@ async def _conversation_detail(conversation: Conversation, db: AsyncSession) -> 
                 content=message.content,
                 token_in=message.token_in,
                 token_out=message.token_out,
-                cost=message.cost,
-                latency_ms=message.latency_ms,
+                cost=message.cost if include_admin_metrics else 0.0,
+                latency_ms=message.latency_ms if include_admin_metrics else 0,
                 confidence=message.confidence,
                 verification_status=message.verification_status,
                 verification_reason=message.verification_reason,
@@ -652,8 +709,14 @@ async def get_message_trace(
     context: AuthContext = Depends(get_auth_context),
     db: AsyncSession = Depends(get_db),
 ) -> MessageTrace:
-    """G-11: the structured trace of one answer, for whoever may read it."""
+    """G-11: the structured trace of one answer, restricted to platform admins."""
 
+    if context.user.role != "admin" or context.is_demo:
+        raise api_error(
+            status.HTTP_403_FORBIDDEN,
+            "admin_required",
+            "仅平台管理员可查看执行链路记录。",
+        )
     message = await db.get(Message, message_id)
     conversation = await db.get(Conversation, message.conversation_id) if message is not None else None
     if message is None or conversation is None:
@@ -680,7 +743,11 @@ async def get_conversation(
     await chat_service.require_conversation_access(
         db, conversation, user, demo_session_id=context.demo_session_id
     )
-    return await _conversation_detail(conversation, db)
+    return await _conversation_detail(
+        conversation,
+        db,
+        include_admin_metrics=(user.role == "admin" and not context.is_demo),
+    )
 
 
 @router.patch("/conversations/{conversation_id}", response_model=ConversationOut)
@@ -700,7 +767,11 @@ async def update_conversation(
     conversation.title = payload.title
     await db.commit()
     await db.refresh(conversation)
-    return await _conversation_detail(conversation, db)
+    return await _conversation_detail(
+        conversation,
+        db,
+        include_admin_metrics=(user.role == "admin" and not context.is_demo),
+    )
 
 
 @router.delete("/conversations/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)

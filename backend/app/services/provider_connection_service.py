@@ -1003,10 +1003,19 @@ async def delete_provider_connection(db: AsyncSession, connection: ProviderConne
     if workspace_ref:
         references.append("workspace_ai_policy")
     global_row = await db.scalar(select(AppSetting).where(AppSetting.key == "global"))
-    if global_row and str(connection.id) in {
-        str(value) for key, value in (global_row.value or {}).items() if key.endswith("_connection_id")
-    }:
-        references.append("global_settings")
+    if global_row:
+        global_values = global_row.value or {}
+        referenced_ids = {
+            str(value)
+            for key, value in global_values.items()
+            if key.endswith("_connection_id") and value
+        }
+        for route_key in ("llm_fallback_routes", "rerank_fallback_routes"):
+            for entry in global_values.get(route_key) or []:
+                if isinstance(entry, dict) and entry.get("connection_id"):
+                    referenced_ids.add(str(entry["connection_id"]))
+        if str(connection.id) in referenced_ids:
+            references.append("global_settings")
     if references:
         raise ProviderConnectionInUse(references)
     await db.delete(connection)

@@ -47,9 +47,64 @@ async def _encode_sse(events: AsyncIterator[AgentRunEvent]) -> AsyncIterator[str
 
 
 def _out(run: AgentRun) -> AgentRunOut:
-    return AgentRunOut.model_validate(run).model_copy(
+    out = AgentRunOut.model_validate(run).model_copy(
         update={"simulated": run.execution_mode == "simulated"}
     )
+    enriched_steps = []
+    for step in out.steps:
+        dur = step.duration_ms
+        if dur is None and isinstance(step.result, dict):
+            timing = step.result.get("_timing")
+            if isinstance(timing, dict) and isinstance(timing.get("duration_ms"), (int, float)):
+                dur = max(0, int(timing["duration_ms"]))
+        enriched_steps.append(step.model_copy(update={"duration_ms": dur}))
+    total_dur = out.total_duration_ms
+    if total_dur is None:
+        timing = out.result.get("_timing") if isinstance(out.result, dict) else None
+        if isinstance(timing, dict) and isinstance(timing.get("total_duration_ms"), (int, float)):
+            total_dur = max(0, int(timing["total_duration_ms"]))
+        elif out.created_at and out.updated_at and out.status in {"completed", "failed", "denied", "cancelled"}:
+            delta_ms = int((out.updated_at - out.created_at).total_seconds() * 1000)
+            if delta_ms >= 0:
+                total_dur = delta_ms
+    return out.model_copy(update={"total_duration_ms": total_dur, "steps": enriched_steps})
+
+
+def _strip_run_timing(out: AgentRunOut) -> AgentRunOut:
+    if not isinstance(out, AgentRunOut):
+        return out
+    sanitized_steps = [
+        step.model_copy(
+            update={
+                "duration_ms": None,
+                "result": {
+                    k: v
+                    for k, v in (step.result or {}).items()
+                    if k != "_timing"
+                },
+            }
+        )
+        for step in out.steps
+    ]
+    sanitized_result = (
+        {k: v for k, v in out.result.items() if k != "_timing"}
+        if isinstance(out.result, dict)
+        else {}
+    )
+    return out.model_copy(
+        update={
+            "total_duration_ms": None,
+            "result": sanitized_result,
+            "steps": sanitized_steps,
+        }
+    )
+
+
+def _out_for_context(run: AgentRun, context: AuthContext) -> AgentRunOut:
+    out = _out(run)
+    if context.user.role == "admin" and not context.is_demo:
+        return out
+    return _strip_run_timing(out)
 
 
 def _redacted_demo_approval_out(run: AgentRun) -> AgentRunOut:
@@ -450,7 +505,7 @@ async def get_agent_run(
     if run is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent run not found")
     await _require_run_access(run, user, db, demo_session_id=context.demo_session_id)
-    return _out(await _attach_model_cost(db, run))
+    return _out_for_context(await _attach_model_cost(db, run), context)
 
 
 @router.post("/agent-runs/{run_id}/cancel", response_model=AgentRunOut)
@@ -481,7 +536,7 @@ async def cancel_agent_run_endpoint(
     if refreshed is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent run not found")
     await sync_task_message(db, run=refreshed)
-    return _out(await _attach_model_cost(db, refreshed))
+    return _out_for_context(await _attach_model_cost(db, refreshed), context)
 
 
 @router.post("/agent-runs/{run_id}/approvals/{approval_id}", response_model=AgentRunOut)
@@ -542,7 +597,7 @@ async def decide_approval(
         return (
             _redacted_demo_approval_out(refreshed)
             if is_demo_admin_approval
-            else _out(refreshed)
+            else _out_for_context(refreshed, context)
         )
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Approval forbidden") from exc

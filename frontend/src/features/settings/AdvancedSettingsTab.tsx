@@ -7,6 +7,8 @@ import { HelpTip, type HelpTipTone } from "@/components/ui/help-tip";
 import { Input, Select } from "@/components/ui/input";
 import { Switch } from "@/components/ui/toggle";
 import { RedactionAllowlistFields, withAllowlistDefaults } from "./redaction-allowlist-fields";
+import { FallbackRoutesEditor } from "./fallback-routes-editor";
+import { ModelCombobox } from "./model-combobox";
 
 const switches: ReadonlyArray<readonly [keyof AppSettings, string, string, string, HelpTipTone?]> = [
   [
@@ -70,6 +72,10 @@ type Props = {
 
 export function AdvancedSettingsTab({ draft, connections, onChange }: Props) {
   const set = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => onChange({ ...draft, [key]: value });
+  const embeddingConnection = connections.find((item) => item.id === draft.embedding_connection_id) ?? null;
+  const rerankConnection = connections.find((item) => item.id === draft.rerank_connection_id) ?? null;
+  const llmConnection = connections.find((item) => item.id === draft.llm_connection_id) ?? null;
+  const routerUsesPrimaryConnection = !draft.router_provider && !draft.router_base_url;
   return (
     <div className="space-y-3.5">
       <Alert variant="warning">系统级检索与模型设置会影响所有工作区。修改 Embedding 模型或连接后，需要重新索引相关知识库才能生效。</Alert>
@@ -85,12 +91,13 @@ export function AdvancedSettingsTab({ draft, connections, onChange }: Props) {
           <option value="">兼容旧配置</option>
           {connections.filter((item) => item.capabilities.includes("embedding")).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </Select>
-        <Input
+        <ModelCombobox
           label="向量模型名称（Embedding）"
           tooltip="具体使用的向量模型标识（如 qwen3-embedding）。切换不同模型会改变向量维度或语义空间，修改后需重新索引知识库。"
           tooltipTone="caution"
+          connection={embeddingConnection}
           value={draft.embedding_model}
-          onChange={(event) => set("embedding_model", event.target.value)}
+          onChange={(value) => set("embedding_model", value)}
         />
         <Select
           label="精排模型连接（Reranker）"
@@ -101,11 +108,22 @@ export function AdvancedSettingsTab({ draft, connections, onChange }: Props) {
           <option value="">不使用连接池</option>
           {connections.filter((item) => item.capabilities.includes("rerank")).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </Select>
-        <Input
+        <ModelCombobox
           label="精排模型名称（Reranker）"
           tooltip="具体使用的精排模型名称（如 bge-reranker-v2-m3）。未配置精排连接时此项不生效。"
+          connection={rerankConnection}
           value={draft.rerank_model}
-          onChange={(event) => set("rerank_model", event.target.value)}
+          onChange={(value) => set("rerank_model", value)}
+        />
+        <FallbackRoutesEditor
+          title="精排备选模型与自动切换供应商"
+          description="主精排供应商超时、限流、熔断或鉴权失败时，按顺序自动切换至以下备选供应商。"
+          tooltip="最多配置 5 个备选精排供应商与模型。每个备选连接拥有独立熔断状态与计价，主精排异常时自动顺延尝试。"
+          capability="rerank"
+          routes={draft.rerank_fallback_routes ?? []}
+          connections={connections}
+          primaryConnectionId={draft.rerank_connection_id}
+          onChange={(next) => set("rerank_fallback_routes", next)}
         />
         <Select
           label="全文索引模式"
@@ -184,7 +202,7 @@ export function AdvancedSettingsTab({ draft, connections, onChange }: Props) {
         />
       </Disclosure>
 
-      <Disclosure title="生成模型默认值" bodyClassName="grid gap-4 md:grid-cols-2">
+      <Disclosure open title="生成模型默认值" bodyClassName="grid gap-4 md:grid-cols-2">
         <Select
           label="默认对话模型连接"
           tooltip="工作区没有单独指定模型时，系统默认用于生成回答的大模型服务连接。"
@@ -194,11 +212,22 @@ export function AdvancedSettingsTab({ draft, connections, onChange }: Props) {
           <option value="">兼容旧配置</option>
           {connections.filter((item) => item.capabilities.includes("llm")).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </Select>
-        <Input
+        <ModelCombobox
           label="默认对话模型名称"
           tooltip="工作区未覆盖时默认调用的具体模型名称。"
+          connection={llmConnection}
           value={draft.llm_model}
-          onChange={(event) => set("llm_model", event.target.value)}
+          onChange={(value) => set("llm_model", value)}
+        />
+        <FallbackRoutesEditor
+          title="对话备选模型与自动切换供应商"
+          description="当主对话供应商超时、限流（429）、服务端错误（5xx）、熔断或鉴权/欠费异常时，在输出首个字前按顺位自动切换至备选供应商。"
+          tooltip="平台级默认备选链（最多 5 条）。所有未单独覆盖的工作区会自动继承；若工作区在「AI 策略」中配置了工作区备用连接，将优先尝试工作区备用，再顺延至平台备选链。"
+          capability="llm"
+          routes={draft.llm_fallback_routes ?? []}
+          connections={connections}
+          primaryConnectionId={draft.llm_connection_id}
+          onChange={(next) => set("llm_fallback_routes", next)}
         />
         <Input
           label="新工作区默认最大输出"
@@ -221,12 +250,14 @@ export function AdvancedSettingsTab({ draft, connections, onChange }: Props) {
           <option value="openai">OpenAI 兼容接口</option>
           <option value="dev">离线 Dev 模式</option>
         </Select>
-        <Input
+        <ModelCombobox
           label="意图路由模型名称"
           tooltip="意图路由单独调用的模型名（如 qwen3:4b）；留空则沿用主会话模型名称。"
+          connection={routerUsesPrimaryConnection ? llmConnection : null}
           placeholder="留空沿用主会话模型"
+          helperText={routerUsesPrimaryConnection && llmConnection ? "可从主连接模型下拉选择，或留空沿用主会话模型。" : "留空沿用主会话模型"}
           value={draft.router_model ?? ""}
-          onChange={(event) => set("router_model", event.target.value)}
+          onChange={(value) => set("router_model", value)}
         />
         <Input
           label="意图路由 Base URL"

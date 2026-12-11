@@ -11,6 +11,7 @@ import type {
   Conversation,
   Feedback,
   FeedbackPayload,
+  MessageTrace,
 } from "../types";
 import {
   ApiError,
@@ -106,6 +107,15 @@ export async function getCitationContext(
   window = 2,
 ): Promise<CitationContext> {
   return apiGet<CitationContext>(`/citations/${citationId}/context?window=${window}`, token);
+}
+
+/** Platform admin only: structured turn execution trace (stage waterfall, invocations, failovers). */
+export async function getMessageTrace(
+  token: string,
+  messageId: string,
+  signal?: AbortSignal,
+): Promise<MessageTrace> {
+  return apiGet<MessageTrace>(`/messages/${messageId}/trace`, token, signal);
 }
 
 export async function getConversation(

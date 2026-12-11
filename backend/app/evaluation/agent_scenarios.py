@@ -411,7 +411,13 @@ def _judge(runtime: dict) -> tuple[dict | None, bool, str | None]:
     # 允许的候选 fallback 也可能实际生成；同 family 时不能宣布独立验收通过。
     planning = module_runtime(runtime, "agent_planner")
     candidates = [str(planning.get("llm_model") or settings.llm_model)]
-    if isinstance(planning.get("llm_fallback"), dict):
+    if isinstance(planning.get("llm_fallbacks"), list):
+        candidates.extend(
+            str(item.get("llm_model") or "")
+            for item in planning["llm_fallbacks"]
+            if isinstance(item, dict)
+        )
+    elif isinstance(planning.get("llm_fallback"), dict):
         candidates.append(str(planning["llm_fallback"].get("llm_model") or ""))
     family = model_family(str(judge.get("llm_model") or ""))
     independent = bool(family) and all(model_family(model) and model_family(model) != family
@@ -430,7 +436,13 @@ def _observed_independence(runtime: dict, judge: dict | None, turns: list[dict],
     if not candidates:
         planning = module_runtime(runtime, "agent_planner")
         candidates = [str(planning.get("llm_model") or settings.llm_model)]
-        if isinstance(planning.get("llm_fallback"), dict):
+        if isinstance(planning.get("llm_fallbacks"), list):
+            candidates.extend(
+                str(item.get("llm_model") or "")
+                for item in planning["llm_fallbacks"]
+                if isinstance(item, dict)
+            )
+        elif isinstance(planning.get("llm_fallback"), dict):
             candidates.append(str(planning["llm_fallback"].get("llm_model") or ""))
     judges = [str(record.get("model") or "") for record in judge_calls
               if record.get("capability") == "llm" and record.get("counted")]

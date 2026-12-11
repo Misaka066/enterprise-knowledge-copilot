@@ -1,6 +1,7 @@
 """授权范围内的数据治理与不可变知识快照。"""
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -38,16 +39,52 @@ class SnapshotOut(BaseModel):
     manifest: dict
     content_hash: str
     status: str
+    unavailable_reason: str | None = None
     created_at: datetime
+
+
+@router.get("/overview")
+async def overview(
+    workspace_id: uuid.UUID | None = None,
+    knowledge_base_id: uuid.UUID | None = None,
+    user: User = Depends(platform_user),
+    db: AsyncSession = Depends(get_db),
+):
+    scope = service.scoped_kbs(await accessible_kb_ids(user, db), workspace_id, knowledge_base_id)
+    can_snapshot = False
+    if knowledge_base_id is not None:
+        try:
+            await require_kb_permission(knowledge_base_id, user, db, levels=("owner",))
+            can_snapshot = True
+        except HTTPException:
+            can_snapshot = False
+    return await service.get_data_overview(db, scope, kb_id=knowledge_base_id, can_snapshot=can_snapshot)
 
 
 @router.get("/assets")
 @router.get("/governance")
-async def assets(request: Request, workspace_id: uuid.UUID | None = None, knowledge_base_id: uuid.UUID | None = None,
-                 q: str = Query(default="", max_length=200), limit: int = Query(default=100, ge=1, le=200),
-                 offset: int = Query(default=0, ge=0), governance_only: bool = False, user: User = Depends(platform_user), db: AsyncSession = Depends(get_db)):
+async def assets(
+    request: Request,
+    workspace_id: uuid.UUID | None = None,
+    knowledge_base_id: uuid.UUID | None = None,
+    q: str = Query(default="", max_length=200),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    governance_only: bool = False,
+    facet: Literal["all", "feedback", "eval", "candidate"] = "all",
+    user: User = Depends(platform_user),
+    db: AsyncSession = Depends(get_db),
+):
     scope = service.scoped_kbs(await accessible_kb_ids(user, db), workspace_id, knowledge_base_id)
-    return await service.list_assets(db, scope, q, limit, offset, governance_only or request.url.path.endswith("/governance"))
+    return await service.list_assets(
+        db,
+        scope,
+        q,
+        limit,
+        offset,
+        governance_only or request.url.path.endswith("/governance"),
+        facet=facet,
+    )
 
 
 @router.get("/jobs")
@@ -68,11 +105,20 @@ async def snapshots(knowledge_base_id: uuid.UUID, user: User = Depends(platform_
     await require_kb_permission(knowledge_base_id, user, db, levels=("owner",))
     rows = list(await db.scalars(select(KnowledgeSnapshot).where(KnowledgeSnapshot.knowledge_base_id == knowledge_base_id)
         .order_by(KnowledgeSnapshot.created_at.desc()).limit(200)))
+    result: list[SnapshotOut] = []
     for row in rows:
-        try:
-            await service.validate_snapshot(db, row)
-        except ValueError:
-            row.status = "unavailable"
-    # Reporting availability never changes an immutable manifest.
-    await db.commit()
-    return rows
+        status_val, reason_code = await service.diagnose_snapshot(db, row)
+        result.append(
+            SnapshotOut(
+                id=row.id,
+                knowledge_base_id=row.knowledge_base_id,
+                name=row.name,
+                business_date=row.business_date,
+                manifest=row.manifest,
+                content_hash=row.content_hash,
+                status=status_val,
+                unavailable_reason=service.SNAPSHOT_REASON_CODES.get(reason_code, reason_code) if reason_code else None,
+                created_at=row.created_at,
+            )
+        )
+    return result

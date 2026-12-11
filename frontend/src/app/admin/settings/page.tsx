@@ -16,6 +16,7 @@ import { AdvancedSettingsTab } from "@/features/settings/AdvancedSettingsTab";
 import { CostReportTab } from "@/features/settings/CostReportTab";
 import { ProviderConnectionsTab } from "@/features/settings/ProviderConnectionsTab";
 import { WorkspacePolicyTab } from "@/features/settings/WorkspacePolicyTab";
+import { platformSettingsError } from "@/features/settings/settings-drafts";
 import { usePlatformSettings } from "@/features/settings/use-platform-settings";
 import { useProviderConnections } from "@/features/settings/use-provider-connections";
 import { useWorkspacePolicy } from "@/features/settings/use-workspace-policy";
@@ -43,7 +44,8 @@ export default function AdminSettingsPage() {
   const busy = platform.saving || policy.saving;
   const dirty = platform.dirty || policy.dirty;
   const conflict = platform.conflict || policy.conflict;
-  const validationError = policy.validationError;
+  const platformError = platform.dirty ? platformSettingsError(platform.draft) : "";
+  const validationError = policy.validationError || platformError;
 
   useUnsavedChangesOwner("admin-settings", dirty);
 
@@ -73,7 +75,7 @@ export default function AdminSettingsPage() {
 
   async function saveChanges() {
     if (!dirty) return;
-    if (policy.dirty && validationError) {
+    if (validationError) {
       setError(validationError);
       return;
     }
@@ -115,12 +117,12 @@ export default function AdminSettingsPage() {
       <section className="min-w-0">
         {section === "models" ? <ProviderConnectionsTab token={session.token} onError={setError} onNotice={setNotice} /> : null}
         {section === "retrieval" && platform.draft ? <AdvancedSettingsTab draft={platform.draft} connections={providers.connections} onChange={platform.setDraft} /> : null}
-        {section === "policy" && policy.policy ? <WorkspacePolicyTab policy={policy.policy} connections={providers.connections} canEdit isPlatformAdmin validationError={policy.validationError} update={policy.update} /> : null}
+        {section === "policy" && policy.policy ? <WorkspacePolicyTab policy={policy.policy} connections={providers.connections} platformFallbackRoutes={platform.draft?.llm_fallback_routes} canEdit isPlatformAdmin validationError={policy.validationError} update={policy.update} /> : null}
         {section === "budget" && policy.policy ? <CostReportTab policy={policy.policy} costs={policy.costs} total={policy.costTotal} /> : null}
         {(section === "retrieval" && !platform.draft) || (section !== "retrieval" && section !== "models" && !policy.policy) ? <Skeleton className="h-72 w-full rounded-lg" /> : null}
       </section>
       {showSaveBar ? <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-white p-3.5 shadow-elevated lg:bottom-4">
-        <p className="text-xs font-medium text-slate-700">{busy ? "正在保存设置…" : conflict ? "服务器上的设置已变化，请先撤销或刷新后再保存。" : "存在未保存的修改。"}</p>
+        <p className="text-xs font-medium text-slate-700">{busy ? "正在保存设置…" : conflict ? "服务器上的设置已变化，请先撤销或刷新后再保存。" : validationError ? validationError : "存在未保存的修改。"}</p>
         <div className="flex gap-2">
           <Button type="button" size="sm" variant="secondary" disabled={!dirty || busy} onClick={() => { platform.reset(); policy.reset(); }}>撤销修改</Button>
           <Button type="button" size="sm" disabled={!dirty || busy || conflict || Boolean(validationError)} loading={busy} onClick={() => void saveChanges()}>保存</Button>

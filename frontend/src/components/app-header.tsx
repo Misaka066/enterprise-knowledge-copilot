@@ -25,6 +25,7 @@ const accountNav: NavItem[] = [
   { href: "/settings", label: "个人设置", icon: "settings" },
 ];
 const adminNav: NavItem[] = [
+  { href: "/admin/observability", label: "运维观测", icon: "activity" },
   { href: "/admin/settings", label: "系统设置", icon: "sliders" },
   { href: "/admin/users", label: "用户管理", icon: "users" },
   { href: "/admin/audit", label: "审计日志", icon: "history" },
@@ -35,6 +36,7 @@ function pageTitle(pathname: string) {
   if (pathname.startsWith("/kb")) return "知识库";
   if (pathname.startsWith("/memories")) return "个人记忆";
   if (pathname.startsWith("/workspaces")) return "工作区";
+  if (pathname.startsWith("/admin/observability")) return "运维观测";
   if (pathname.startsWith("/admin/users")) return "用户管理";
   if (pathname.startsWith("/admin/audit")) return "审计日志";
   if (pathname.startsWith("/admin/settings")) return "系统设置";

@@ -36,6 +36,7 @@ import {
   providerStatusVariant,
 } from "./settings-constants";
 import type { PriceDraft, ProbeDraft } from "./settings-constants";
+import { ModelCombobox } from "./model-combobox";
 
 type Props = { token: string; onError: (message: string) => void; onNotice: (message: string) => void };
 type RefreshTarget = "connections" | "prices";
@@ -263,7 +264,11 @@ export function ProviderConnectionsTab({ token, onError, onNotice }: Props) {
                   <tr key={connection.id} className="transition-colors hover:bg-slate-50/70">
                     <td className="max-w-[22rem] px-4 py-3 sm:px-5">
                       <p className="font-medium text-slate-950 [overflow-wrap:anywhere]">{connection.name}</p>
-                      <p className="mt-0.5 truncate text-xs text-slate-500">{providerKindLabels[connection.kind]}{connection.is_read_only ? " · 部署环境只读" : ""}</p>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {providerKindLabels[connection.kind]}
+                        {connection.available_models.length ? ` · ${connection.available_models.length} 个模型` : ""}
+                        {connection.is_read_only ? " · 部署环境只读" : ""}
+                      </p>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
                       <div className="flex flex-wrap gap-1">
@@ -394,6 +399,7 @@ export function ProviderConnectionsTab({ token, onError, onNotice }: Props) {
 
         {selectedConnection ? (
           <ConnectionInspector
+            key={selectedConnection.id}
             token={token}
             connection={selectedConnection}
             quotes={selectedQuotes}
@@ -449,6 +455,17 @@ function ConnectionInspector({ token, connection, quotes, probe, priceDraft, fxD
   addManualPrice: () => void;
   onDeleted: () => void;
 }) {
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const discoveredModels = connection.discovered_models ?? [];
+  const verifiedModels = connection.verified_models ?? [];
+  const verifiedSet = new Set(verifiedModels);
+  const filteredCatalog = catalogSearch.trim()
+    ? discoveredModels.filter((model) =>
+        model.toLowerCase().includes(catalogSearch.trim().toLowerCase()),
+      )
+    : discoveredModels;
+
   function refreshModels() {
     return action(() => testProviderConnection(token, connection.id), (result) => (
       discoveryFailed(result.model_discovery_status)
@@ -493,9 +510,100 @@ function ConnectionInspector({ token, connection, quotes, probe, priceDraft, fxD
           <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void refreshModels()}>刷新模型列表</Button>
         </div>
         <p className="mt-3 text-sm text-slate-700 [overflow-wrap:anywhere]">{connection.last_test_message ?? "尚未检测连接。"}</p>
-        <div className="mt-3 grid gap-3 border-y border-slate-200 py-3 sm:grid-cols-2">
-          <div className="min-w-0"><p className="text-xs font-medium text-slate-700">供应商目录 · {(connection.discovered_models ?? []).length}</p><p className="mt-1 text-xs text-slate-600 [overflow-wrap:anywhere]">{(connection.discovered_models ?? []).join("、") || connection.model_discovery_message || "尚未发现模型"}</p></div>
-          <div className="min-w-0 border-t border-slate-200 pt-3 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0"><p className="text-xs font-medium text-slate-700">真实验证 · {(connection.verified_models ?? []).length}</p><p className="mt-1 text-xs text-slate-600 [overflow-wrap:anywhere]">{(connection.verified_models ?? []).join("、") || "尚无真实验证模型"}</p></div>
+        <div className="mt-3 space-y-3 border-y border-slate-200 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span className="font-medium text-slate-700">供应商目录 · {discoveredModels.length}</span>
+              <span className="text-slate-300">|</span>
+              <span className="font-medium text-slate-700">真实验证 · {verifiedModels.length}</span>
+            </div>
+            {discoveredModels.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setCatalogOpen((prev) => !prev)}
+                aria-expanded={catalogOpen}
+              >
+                {catalogOpen ? "收起模型列表" : `下拉查看全部 (${discoveredModels.length})`}
+              </Button>
+            ) : null}
+          </div>
+
+          {discoveredModels.length === 0 ? (
+            <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">
+              {connection.model_discovery_message || "尚未发现模型，请点击「刷新模型列表」。"}
+            </p>
+          ) : catalogOpen ? (
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+              <Input
+                label="筛选已获取模型"
+                value={catalogSearch}
+                onChange={(event) => setCatalogSearch(event.target.value)}
+                placeholder="输入模型名称关键词筛选…"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <div className="app-scroller max-h-52 space-y-1 overflow-y-auto rounded-md border border-slate-200 bg-white p-1">
+                {filteredCatalog.length ? (
+                  filteredCatalog.map((model) => (
+                    <button
+                      key={model}
+                      type="button"
+                      disabled={connection.is_read_only}
+                      onClick={() => setProbe({ ...probe, model })}
+                      className={`flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-brand-50 disabled:cursor-default disabled:hover:bg-transparent ${
+                        probe.model === model ? "bg-brand-50/80 text-brand-900" : "text-slate-800"
+                      }`}
+                    >
+                      <span className="min-w-0 truncate font-mono">{model}</span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {verifiedSet.has(model) ? (
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">已验证</span>
+                        ) : null}
+                        {!connection.is_read_only ? (
+                          <span className="text-[11px] text-slate-500">填入验证</span>
+                        ) : null}
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <p className="px-2.5 py-2 text-xs text-slate-500">没有匹配的模型。</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {discoveredModels.slice(0, 6).map((model) => (
+                <button
+                  key={model}
+                  type="button"
+                  disabled={connection.is_read_only}
+                  onClick={() => setProbe({ ...probe, model })}
+                  className="inline-flex max-w-full items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900 disabled:cursor-default"
+                  title="点击填入下方真实验证模型"
+                >
+                  <span className="truncate">{model}</span>
+                  {verifiedSet.has(model) ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" /> : null}
+                </button>
+              ))}
+              {discoveredModels.length > 6 ? (
+                <button
+                  type="button"
+                  onClick={() => setCatalogOpen(true)}
+                  className="rounded border border-dashed border-slate-300 px-2 py-0.5 text-xs font-medium text-brand-700 hover:border-brand-400 hover:bg-brand-50/60"
+                >
+                  +{discoveredModels.length - 6} 更多…
+                </button>
+              ) : null}
+            </div>
+          )}
+
+          {verifiedModels.length > 0 ? (
+            <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">
+              已真实验证：{verifiedModels.join("、")}
+            </p>
+          ) : null}
         </div>
       </section>
 
@@ -523,7 +631,15 @@ function ConnectionInspector({ token, connection, quotes, probe, priceDraft, fxD
         <h3 id="probe-heading" className="text-sm font-semibold text-slate-950">真实验证</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <Select label="验证能力" value={probe.capability} disabled={connection.is_read_only} onChange={(event) => setProbe({ ...probe, capability: event.target.value as ProbeDraft["capability"] })}>{connection.capabilities.map((capability) => <option key={capability} value={capability}>{providerCapabilityLabels[capability]}</option>)}</Select>
-          <Input label="验证模型" value={probe.model} disabled={connection.is_read_only} onChange={(event) => setProbe({ ...probe, model: event.target.value })} placeholder="模型 ID" />
+          <ModelCombobox
+            label="验证模型"
+            connection={connection}
+            value={probe.model}
+            disabled={connection.is_read_only}
+            onChange={(model) => setProbe({ ...probe, model })}
+            placeholder="下拉选择或输入模型 ID"
+            helperText={connection.available_models.length ? `可从 ${connection.available_models.length} 个已获取模型下拉选择` : "可手动输入模型 ID"}
+          />
           <Input label="向量维度（Embedding）" tooltip="向量模型输出的数组长度（本项目数据库默认 1024 维），留空时按模型默认维度验证。" type="number" min={1} value={probe.embeddingDim} disabled={connection.is_read_only || probe.capability !== "embedding"} onChange={(event) => setProbe({ ...probe, embeddingDim: event.target.value })} />
           <div className="flex items-end"><Button type="button" size="sm" variant="secondary" disabled={connection.is_read_only || busy || !probe.model.trim()} onClick={() => void verifyModel()}>真实验证（可能计费）</Button></div>
         </div>
@@ -555,7 +671,7 @@ function ConnectionInspector({ token, connection, quotes, probe, priceDraft, fxD
           );
         }) : <p className="text-xs text-slate-600">尚无价格候选。公开目录未覆盖时可录入官方价格。</p>}
 
-        {!connection.is_read_only ? <div className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2"><Input label="模型" value={priceDraft.model} onChange={(event) => setPrice({ ...priceDraft, model: event.target.value })} /><Select label="能力" value={priceDraft.capability} onChange={(event) => setPrice({ ...priceDraft, capability: event.target.value as PriceDraft["capability"] })}>{connection.capabilities.map((capability) => <option key={capability} value={capability}>{providerCapabilityLabels[capability]}</option>)}</Select><Select label="计费模式" value={priceDraft.billingMode} onChange={(event) => setPrice({ ...priceDraft, billingMode: event.target.value as PriceDraft["billingMode"] })}><option value="per_token">按 Token</option><option value="per_request">按请求</option><option value="subscription">订阅影子价</option></Select><Input label="币种" value={priceDraft.currency} maxLength={3} onChange={(event) => setPrice({ ...priceDraft, currency: event.target.value })} />{priceDraft.billingMode === "per_token" ? <><Input label="输入 / 1M" type="number" min={0} value={priceDraft.input} onChange={(event) => setPrice({ ...priceDraft, input: event.target.value })} /><Input label="输出 / 1M" type="number" min={0} value={priceDraft.output} onChange={(event) => setPrice({ ...priceDraft, output: event.target.value })} /><Input label="缓存命中 / 1M（可空，按输入价）" type="number" min={0} value={priceDraft.cacheRead} onChange={(event) => setPrice({ ...priceDraft, cacheRead: event.target.value })} /><Input label="缓存写入 / 1M（可空，按输入价）" type="number" min={0} value={priceDraft.cacheWrite} onChange={(event) => setPrice({ ...priceDraft, cacheWrite: event.target.value })} /></> : <Input label="请求影子价" type="number" min={0} value={priceDraft.request} onChange={(event) => setPrice({ ...priceDraft, request: event.target.value })} />}<Input containerClassName="sm:col-span-2" label="价格来源" value={priceDraft.sourceRef} onChange={(event) => setPrice({ ...priceDraft, sourceRef: event.target.value })} /><Button type="button" size="sm" disabled={busy || !priceDraft.model.trim() || (priceDraft.billingMode === "per_token" ? !priceDraft.input : !priceDraft.request)} onClick={addManualPrice}>创建手工候选</Button></div> : null}
+        {!connection.is_read_only ? <div className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2"><ModelCombobox label="模型" connection={connection} value={priceDraft.model} onChange={(model) => setPrice({ ...priceDraft, model })} helperText="" /><Select label="能力" value={priceDraft.capability} onChange={(event) => setPrice({ ...priceDraft, capability: event.target.value as PriceDraft["capability"] })}>{connection.capabilities.map((capability) => <option key={capability} value={capability}>{providerCapabilityLabels[capability]}</option>)}</Select><Select label="计费模式" value={priceDraft.billingMode} onChange={(event) => setPrice({ ...priceDraft, billingMode: event.target.value as PriceDraft["billingMode"] })}><option value="per_token">按 Token</option><option value="per_request">按请求</option><option value="subscription">订阅影子价</option></Select><Input label="币种" value={priceDraft.currency} maxLength={3} onChange={(event) => setPrice({ ...priceDraft, currency: event.target.value })} />{priceDraft.billingMode === "per_token" ? <><Input label="输入 / 1M" type="number" min={0} value={priceDraft.input} onChange={(event) => setPrice({ ...priceDraft, input: event.target.value })} /><Input label="输出 / 1M" type="number" min={0} value={priceDraft.output} onChange={(event) => setPrice({ ...priceDraft, output: event.target.value })} /><Input label="缓存命中 / 1M（可空，按输入价）" type="number" min={0} value={priceDraft.cacheRead} onChange={(event) => setPrice({ ...priceDraft, cacheRead: event.target.value })} /><Input label="缓存写入 / 1M（可空，按输入价）" type="number" min={0} value={priceDraft.cacheWrite} onChange={(event) => setPrice({ ...priceDraft, cacheWrite: event.target.value })} /></> : <Input label="请求影子价" type="number" min={0} value={priceDraft.request} onChange={(event) => setPrice({ ...priceDraft, request: event.target.value })} />}<Input containerClassName="sm:col-span-2" label="价格来源" value={priceDraft.sourceRef} onChange={(event) => setPrice({ ...priceDraft, sourceRef: event.target.value })} /><Button type="button" size="sm" disabled={busy || !priceDraft.model.trim() || (priceDraft.billingMode === "per_token" ? !priceDraft.input : !priceDraft.request)} onClick={addManualPrice}>创建手工候选</Button></div> : null}
       </Disclosure>
     </div>
   );

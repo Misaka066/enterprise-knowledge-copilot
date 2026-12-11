@@ -121,9 +121,77 @@ export function TaskMetrics({task}:{task:EvaluationTask}){
  })}</ol></details>
  <details><summary className="cursor-pointer text-xs text-slate-500">高级：完整汇总与评分覆盖</summary><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(task.summary,null,2)}</pre></details></section>;
 }
+const taskKindShort: Record<string, string> = {
+ mixed: 'RAG+Agent',
+ rag: 'RAG',
+ agent: 'Agent',
+ agent_contract: 'Agent合同',
+ ci_report: 'CI报告',
+};
+const taskStatusShort: Record<string, string> = {
+ queued: '排队中',
+ running: '运行中',
+ completed: '已完成',
+ failed: '失败',
+ cancel_requested: '取消中',
+ cancelled: '已取消',
+ interrupted: '中断',
+ input_unavailable: '输入失效',
+};
+export function formatTaskLabel(task: EvaluationTask): string {
+ const config = record(task.config);
+ const runtime = record(config.runtime);
+ const model = typeof runtime.llm_model === 'string' && runtime.llm_model ? runtime.llm_model : '';
+ const purpose = config.purpose === 'acceptance' ? '验收' : config.purpose === 'development' ? '开发' : '';
+ const date = task.created_at
+  ? new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(task.created_at))
+  : '';
+ const parts = [
+  date,
+  taskKindShort[task.kind] ?? task.kind,
+  model,
+  purpose,
+  taskStatusShort[task.status] ?? task.status,
+  `#${task.id.slice(0, 8)}`,
+ ].filter(Boolean);
+ return parts.join(' · ');
+}
+
+function lowerIsBetter(metric: string): boolean {
+ return metric === 'total_cost' || metric.endsWith('_ms');
+}
+
+function formatMetricDelta(metric: string, leftVal: unknown, rightVal: unknown): { text: string; tone: string } {
+ if (typeof leftVal !== 'number' || typeof rightVal !== 'number') {
+  return { text: '—', tone: 'text-slate-400' };
+ }
+ const diff = rightVal - leftVal;
+ if (Math.abs(diff) < 1e-6) return { text: '0', tone: 'text-slate-500' };
+ const rounded = Math.round(diff * 10000) / 10000;
+ const text = `${rounded > 0 ? '+' : ''}${rounded}`;
+ const improved = lowerIsBetter(metric) ? diff < 0 : diff > 0;
+ return { text, tone: improved ? 'font-medium text-emerald-700' : 'font-medium text-red-700' };
+}
+
 export function TaskComparison({left,right}:{left:EvaluationTask;right:EvaluationTask}){
  const lm=record(left.summary.metrics),rm=record(right.summary.metrics);
  const rows=[...new Set([...Object.keys(lm),...Object.keys(rm)])].filter(k=>[lm[k],rm[k]].every(v=>v==null||typeof v==='number'||typeof v==='boolean'));
+ const lc = record(left.config), rc = record(right.config);
+ const mismatches: string[] = [];
+ if (left.kind !== right.kind) mismatches.push('评测类型不同');
+ if ((lc.dataset_hash ?? left.dataset_version_id) !== (rc.dataset_hash ?? right.dataset_version_id)) mismatches.push('题集版本或题目哈希不同');
+ if ((left.snapshot_id ?? null) !== (right.snapshot_id ?? null)) mismatches.push('知识快照不同');
+ if (Boolean(lc.run_generation) !== Boolean(rc.run_generation)) mismatches.push('是否启用生成评分不同');
+ if (JSON.stringify(lc.evaluation_config ?? {}) !== JSON.stringify(rc.evaluation_config ?? {})) mismatches.push('评分配置（阈值或权重）不同');
  function identity(t:EvaluationTask){const config=record(t.config),runtime=record(config.runtime);return <dl className="space-y-2 text-xs"><div><dt className="text-slate-500">题集版本 / 内容 hash</dt><dd className="break-all">{show(t.dataset_version_id)} / {show(config.dataset_hash)}</dd></div><div><dt className="text-slate-500">知识快照</dt><dd className="break-all">{show(t.snapshot_id)}</dd></div><div><dt className="text-slate-500">候选模型</dt><dd>{show(runtime.llm_provider)} / {show(runtime.llm_model)}</dd></div></dl>;}
- return <section className="space-y-4"><div className="grid gap-4 sm:grid-cols-2">{[left,right].map((t,i)=><div key={i} className="min-w-0 rounded-lg border p-4"><h3 className="mb-3 font-medium">{i===0?'参考任务':'候选任务'} · {t.id.slice(0,8)}</h3>{identity(t)}</div>)}</div><div className="overflow-x-auto"><table className="w-full min-w-[360px] text-left text-sm"><thead><tr><th className="p-2">指标</th><th className="p-2">参考</th><th className="p-2">候选</th></tr></thead><tbody>{rows.map(k=><tr key={k} className="border-t"><td className="p-2">{names[k]??k}</td><td className="p-2">{show(lm[k])}</td><td className="p-2">{show(rm[k])}</td></tr>)}</tbody></table></div><p className="text-sm text-slate-600">知识快照或评分条件变化时，指标并列展示不能直接归因为模型改善。各次运行报告保留实际比较判定。</p></section>;
+ return <section className="space-y-4">
+  {mismatches.length > 0 && (
+   <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
+    <p className="font-semibold">可比性提醒：两次运行的控制条件不一致（{mismatches.join('、')}），指标差异不能直接归因为模型或策略优劣。</p>
+   </div>
+  )}
+  <div className="grid gap-4 sm:grid-cols-2">{[left,right].map((t,i)=><div key={i} className="min-w-0 rounded-lg border p-4"><h3 className="mb-3 font-medium">{i===0?'参考任务':'候选任务'} · {formatTaskLabel(t)}</h3>{identity(t)}</div>)}</div>
+  <div className="overflow-x-auto"><table className="w-full min-w-[420px] text-left text-sm"><thead><tr className="border-b text-slate-600"><th className="p-2">指标</th><th className="p-2">参考</th><th className="p-2">候选</th><th className="p-2">变化 (Delta)</th></tr></thead><tbody>{rows.map(k=>{const delta=formatMetricDelta(k,lm[k],rm[k]);return <tr key={k} className="border-t"><td className="p-2">{names[k]??k}</td><td className="p-2 tabular-nums">{show(lm[k])}</td><td className="p-2 tabular-nums">{show(rm[k])}</td><td className={`p-2 font-mono tabular-nums ${delta.tone}`}>{delta.text}</td></tr>;})}</tbody></table></div>
+  <p className="text-sm text-slate-600">知识快照或评分条件变化时，指标并列展示不能直接归因为模型改善。各次运行报告保留实际比较判定。</p>
+ </section>;
 }

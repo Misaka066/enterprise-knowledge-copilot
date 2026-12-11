@@ -587,7 +587,7 @@ def test_router_contract_and_validation_without_model_calls(monkeypatch):
     assert not mocked.called
     assert client.post("/eval/workbench/sampling", json={"knowledge_base_id": kb_id, "target_size": 100}).status_code == 200
     assert client.put(f"/eval/workbench/samples/{uuid.uuid4()}", json={"annotation": []}).status_code == 422
-    expected = {("GET", "/samples"), ("POST", "/sampling"), ("POST", "/sampling/{kbId}/collect"),
+    expected = {("GET", "/samples"), ("GET", "/sampling"), ("POST", "/sampling"), ("POST", "/sampling/{kbId}/collect"),
                 ("PUT", "/samples/{id}"), ("GET", "/issues"), ("POST", "/tasks/{taskId}/issues"),
                 ("PUT", "/issues/{id}"), ("GET", "/tasks/{taskId}/reviews"), ("POST", "/tasks/{taskId}/reviews")}
     actual = {(method, path.removeprefix("/eval/workbench")) for path, entry in app.openapi()["paths"].items()

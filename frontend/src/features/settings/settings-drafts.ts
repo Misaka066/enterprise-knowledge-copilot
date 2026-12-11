@@ -6,6 +6,7 @@ const editableSettingsKeys = [
   "llm_model",
   "llm_max_output_tokens",
   "llm_connection_id",
+  "llm_fallback_routes",
   "llm_pricing_mode",
   "llm_input_cost_per_million",
   "llm_output_cost_per_million",
@@ -29,6 +30,7 @@ const editableSettingsKeys = [
   "rerank_base_url",
   "rerank_model",
   "rerank_connection_id",
+  "rerank_fallback_routes",
   "enable_query_rewrite",
   "enable_verifier",
   "enable_llm_contextualizer",
@@ -68,9 +70,35 @@ export type WorkspacePolicyUpdate = Pick<
 >;
 
 export function createSettingsUpdate(settings: AppSettings): AppSettingsUpdate {
-  return Object.fromEntries(
-    editableSettingsKeys.map((key) => [key, settings[key]]),
-  ) as AppSettingsUpdate;
+  const entries = editableSettingsKeys.map((key) => {
+    if (key === "llm_fallback_routes" || key === "rerank_fallback_routes") {
+      const cleaned = (settings[key] ?? [])
+        .map((item) => ({
+          connection_id: item.connection_id.trim(),
+          model: item.model.trim(),
+        }))
+        .filter((item) => item.connection_id && item.model);
+      return [key, cleaned];
+    }
+    return [key, settings[key]];
+  });
+  return Object.fromEntries(entries) as AppSettingsUpdate;
+}
+
+export function platformSettingsError(settings: AppSettings | null): string {
+  if (!settings) return "";
+  for (const [routes, label] of [
+    [settings.llm_fallback_routes ?? [], "对话备选模型"],
+    [settings.rerank_fallback_routes ?? [], "精排备选模型"],
+  ] as const) {
+    for (let index = 0; index < routes.length; index += 1) {
+      const route = routes[index];
+      if (!route.connection_id.trim() || !route.model.trim()) {
+        return `${label}第 ${index + 1} 项必须同时选择供应商连接和模型名称。`;
+      }
+    }
+  }
+  return "";
 }
 
 export function mergeSettingsUpdate(

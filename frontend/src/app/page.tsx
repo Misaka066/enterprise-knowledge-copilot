@@ -35,7 +35,7 @@ import { TaskMessage } from "@/features/workbench/task-message";
 import { type Clarification, ClarificationPanel } from "@/features/workbench/clarification-panel";
 
 type LocalMessage = Message & { local?: boolean };
-type InspectorTab = "citation" | "agent";
+type InspectorTab = "citation" | "agent" | "trace";
 
 type AnswerTarget = {
   conversationId: string;
@@ -223,8 +223,10 @@ function UnifiedWorkbench() {
   const [inspectorCitation, setInspectorCitation] = useState<Citation | null>(null);
   const [inspectorCitations, setInspectorCitations] = useState<Citation[]>([]);
   const [inspectorRunId, setInspectorRunId] = useState<string | null>(null);
+  const [inspectorTraceMessage, setInspectorTraceMessage] = useState<Message | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("citation");
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const isPlatformAdmin = Boolean(session.user?.role === "admin" && !session.user?.is_demo);
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [renameBusy, setRenameBusy] = useState(false);
@@ -345,6 +347,7 @@ function UnifiedWorkbench() {
     setInspectorCitation(null);
     setInspectorCitations([]);
     setInspectorRunId(null);
+    setInspectorTraceMessage(null);
     setInspectorOpen(false);
     openedConversationRef.current = "";
     openedRunRef.current = "";
@@ -524,6 +527,13 @@ function UnifiedWorkbench() {
     setInspectorOpen(true);
     void loadRun(runId, { loadConversation: false }).catch(() => undefined);
   }, [loadRun]);
+
+  const openTraceInspector = useCallback((message: Message) => {
+    if (!isPlatformAdmin) return;
+    setInspectorTraceMessage(message);
+    setInspectorTab("trace");
+    setInspectorOpen(true);
+  }, [isPlatformAdmin]);
 
   const submitTurn = useCallback(async (
     rawInput?: string,
@@ -901,7 +911,13 @@ function UnifiedWorkbench() {
     }
     return null;
   }, [visibleMessages]);
-  const canToggleInspector = Boolean(inspectorCitation || inspectorRunId || fallbackCitation || fallbackRunId);
+  const canToggleInspector = Boolean(
+    inspectorCitation
+      || inspectorRunId
+      || (isPlatformAdmin && inspectorTraceMessage)
+      || fallbackCitation
+      || fallbackRunId,
+  );
 
   function toggleInspector() {
     if (inspectorOpen) {
@@ -1057,7 +1073,16 @@ function UnifiedWorkbench() {
               ) : null}
               {visibleMessages.map((message) => {
                 if (message.message_kind === "task" && message.role === "assistant") {
-                  return <TaskMessage key={message.id} message={message} run={selectedRunByMessage(message)} refreshFailed={runQueries[taskRunIds.indexOf(message.agent_run_id ?? "")]?.isError} onOpen={() => message.agent_run_id && openRunInspector(message.agent_run_id)} />;
+                  return (
+                    <TaskMessage
+                      key={message.id}
+                      message={message}
+                      run={selectedRunByMessage(message)}
+                      refreshFailed={runQueries[taskRunIds.indexOf(message.agent_run_id ?? "")]?.isError}
+                      showAdminMetrics={isPlatformAdmin}
+                      onOpen={() => message.agent_run_id && openRunInspector(message.agent_run_id)}
+                    />
+                  );
                 }
                 if (message.role === "assistant") {
                   return (
@@ -1066,7 +1091,9 @@ function UnifiedWorkbench() {
                       message={message}
                       justArrived={message.id === freshAnswerId}
                       activeCitation={inspectorOpen && inspectorTab === "citation" ? inspectorCitation : null}
+                      showAdminTrace={isPlatformAdmin && !message.local}
                       onCitation={openCitation}
+                      onOpenTrace={isPlatformAdmin && !message.local ? openTraceInspector : undefined}
                       onFeedback={!message.local ? onFeedback : undefined}
                     />
                   );
@@ -1159,6 +1186,8 @@ function UnifiedWorkbench() {
           citations={inspectorCitations}
           onSelectCitation={(next) => setInspectorCitation(next)}
           runId={inspectorRunId}
+          traceMessage={isPlatformAdmin ? inspectorTraceMessage : null}
+          showAdminTrace={isPlatformAdmin}
           open={inspectorOpen}
           activeTab={inspectorTab}
           onTabChange={setInspectorTab}

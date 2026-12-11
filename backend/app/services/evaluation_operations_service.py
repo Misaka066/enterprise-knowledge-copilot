@@ -261,6 +261,32 @@ async def annotate_sample(db, user, sample_id, annotation):
     return sample
 
 
+async def get_sampling_policy(db, user, kb_id):
+    kb = await check_operations_access(db, user, kb_id)
+    policy = await db.scalar(select(EvaluationSamplingPolicy).where(
+        EvaluationSamplingPolicy.knowledge_base_id == kb.id))
+    if not policy:
+        return {
+            "knowledge_base_id": kb.id,
+            "enabled": False,
+            "target_size": 100,
+            "dataset_id": None,
+            "last_collected_at": None,
+            "next_refresh_at": None,
+            "last_result": {},
+        }
+    return {
+        "id": policy.id,
+        "knowledge_base_id": policy.knowledge_base_id,
+        "enabled": bool(policy.enabled),
+        "target_size": policy.target_size,
+        "dataset_id": policy.dataset_id,
+        "last_collected_at": policy.last_collected_at,
+        "next_refresh_at": policy.next_refresh_at,
+        "last_result": policy.last_result or {},
+    }
+
+
 async def configure_sampling(db, user, payload):
     kb = await check_operations_access(db, user, payload.knowledge_base_id, lock=True)
     policy = await db.scalar(select(EvaluationSamplingPolicy).where(

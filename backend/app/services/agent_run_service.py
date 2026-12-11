@@ -1580,11 +1580,16 @@ async def _execute_read_step(
         step.error = "tool_failed"
         raise AgentRunError("tool_failed") from exc
     finally:
+        duration_ms = max(0, int((time.perf_counter() - started) * 1000))
+        if isinstance(step.result, dict):
+            step.result = {**step.result, "_timing": {"duration_ms": duration_ms}}
+        else:
+            step.result = {"_timing": {"duration_ms": duration_ms}}
         observe_tool(
             tool=step.tool_name,
             mode="read",
             outcome=outcome,
-            duration_seconds=time.perf_counter() - started,
+            duration_seconds=duration_ms / 1000.0,
         )
         reset_context(context_token)
 
@@ -2418,6 +2423,7 @@ async def approve_agent_run(
         mark_indeterminate(operation, note="approval_payload_expired")
         await db.commit()
         raise AgentRunError("approval_payload_expired")
+    write_started = time.perf_counter()
     ticket = await _invoke_write_tool(
         db,
         run=run,
@@ -2429,11 +2435,15 @@ async def approve_agent_run(
         operation=operation,
         runtime_settings=runtime_settings,
     )
+    write_duration_ms = max(0, int((time.perf_counter() - write_started) * 1000))
 
     step.execution_payload = None
     approval.status = "approved"
     step.status = "completed"
-    step.result = sanitize_tool_data({"ticket": ticket})
+    step.result = {
+        **sanitize_tool_data({"ticket": ticket}),
+        "_timing": {"duration_ms": write_duration_ms},
+    }
     safe_ticket = sanitize_tool_data(ticket)
     mark_succeeded(
         operation,

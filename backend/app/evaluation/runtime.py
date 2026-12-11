@@ -58,7 +58,7 @@ def module_runtime(runtime, purpose):
     module = PURPOSE_MODULE.get(purpose)
     if module is None:
         return runtime
-    return {**runtime, **runtime["_evaluation_modules"].get(module, {}), "llm_fallback": None}
+    return {**runtime, **runtime["_evaluation_modules"].get(module, {}), "llm_fallback": None, "llm_fallbacks": None}
 
 
 class ConfiguredLLM:
@@ -100,7 +100,7 @@ class ConfiguredLLM:
                 yield delta
 
 
-async def resolve_variant(db, base, *, module, parameters, prompt=None):
+async def resolve_variant(db, base, *, module, parameters, prompt=None, strip_fallback: bool = False):
     """Freeze all LLM modules, including inherited verifier; credentials stay runtime-only."""
     from app.rag.verifier import verifier_runtime
     from app.services.provider_connection_service import (
@@ -110,7 +110,11 @@ async def resolve_variant(db, base, *, module, parameters, prompt=None):
 
     validate_parameters(module, parameters)
     runtime = deepcopy(base)
-    if runtime.get("llm_fallback"):
+    if strip_fallback:
+        runtime["llm_fallback"] = None
+        runtime["llm_fallbacks"] = None
+        runtime["rerank_fallbacks"] = None
+    elif runtime.get("llm_fallback") or runtime.get("llm_fallbacks"):
         raise ValueError("experiment_requires_fixed_route")
     route_keys = {k for k in base if k.startswith("llm_") or k in {
         "provider_connection_id", "approved_price_quotes"}}
@@ -119,6 +123,7 @@ async def resolve_variant(db, base, *, module, parameters, prompt=None):
         resolved = verifier_runtime(base) if name == "verification" else base
         modules[name] = {k: deepcopy(resolved.get(k)) for k in route_keys}
         modules[name]["llm_fallback"] = None
+        modules[name]["llm_fallbacks"] = None
     if module in LLM_MODULES:
         target = modules[module]
         connection_id = parameters.get("llm_connection_id", target.get("llm_connection_id"))
@@ -161,4 +166,6 @@ async def resolve_variant(db, base, *, module, parameters, prompt=None):
                     if k not in {"llm_connection_id", "llm_model", "llm_max_output_tokens", "temperature"}})
     runtime["_evaluation_modules"] = modules
     runtime["llm_fallback"] = None
+    runtime["llm_fallbacks"] = None
+    runtime["rerank_fallbacks"] = None
     return runtime

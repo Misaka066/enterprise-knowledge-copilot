@@ -1,8 +1,8 @@
 """知识快照和工作区数据治理聚合。权限在 API 入口校验。"""
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import func, select, or_
+from sqlalchemy import and_, func, select, or_, exists
 from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,6 +69,44 @@ async def create_snapshot(db: AsyncSession, kb_id: uuid.UUID, actor_id: uuid.UUI
     return snapshot
 
 
+SNAPSHOT_REASON_CODES = {
+    "snapshot_source_deleted": "部分来源文档或版本已删除",
+    "snapshot_content_drifted": "来源文档内容或文件哈希已变化",
+    "snapshot_version_unindexed": "部分文档版本尚未完成索引",
+    "snapshot_chunks_missing": "部分文档版本的检索片段已缺失",
+    "snapshot_integrity_error": "快照清单完整性校验失败",
+    "input_unavailable": "快照来源已不可用",
+}
+
+
+async def diagnose_snapshot(db: AsyncSession, snapshot: KnowledgeSnapshot) -> tuple[str, str | None]:
+    """Read-only availability diagnosis for a snapshot without mutating the DB row."""
+    manifest = snapshot.manifest
+    if sha256(manifest) != snapshot.content_hash:
+        return "unavailable", "snapshot_integrity_error"
+    ids = [uuid.UUID(item["version_id"]) for item in manifest.get("versions") or []]
+    if not ids:
+        return ("available", None) if snapshot.status == "available" else ("unavailable", "input_unavailable")
+    rows = list(await db.scalars(select(DocumentVersion).join(Document).where(
+        DocumentVersion.id.in_(ids), Document.knowledge_base_id == snapshot.knowledge_base_id)))
+    if len(rows) != len(ids):
+        return "unavailable", "snapshot_source_deleted"
+    expected = {item["version_id"]: item for item in manifest["versions"]}
+    for row in rows:
+        item = expected[str(row.id)]
+        if row.normalized_text_hash != item["text_sha256"] or row.file_hash != item["file_hash"]:
+            return "unavailable", "snapshot_content_drifted"
+        if row.index_status != "indexed":
+            return "unavailable", "snapshot_version_unindexed"
+    present = set(await db.scalars(select(Chunk.document_version_id).where(
+        Chunk.document_version_id.in_(ids)).distinct()))
+    if set(ids) != present:
+        return "unavailable", "snapshot_chunks_missing"
+    if snapshot.status != "available":
+        return "unavailable", "input_unavailable"
+    return "available", None
+
+
 async def validate_snapshot(db: AsyncSession, snapshot: KnowledgeSnapshot,
                             runtime_settings: dict | None = None) -> list[uuid.UUID]:
     """校验不可变清单、来源内容和可选运行身份，返回严格允许的版本 ID。
@@ -129,24 +167,135 @@ def scoped_kbs(allowed: list[uuid.UUID] | None, workspace_id: uuid.UUID | None =
     return stmt
 
 
-async def list_assets(db: AsyncSession, scope, q: str = "", limit: int = 100, offset: int = 0, governance_only: bool = False) -> list[dict]:
+async def _latest_eval_case_counts(
+    db: AsyncSession, kb_ids: set[uuid.UUID], wanted_doc_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """Count distinct eval cases per document across legacy questions and latest dataset versions only."""
+    if not kb_ids or not wanted_doc_ids:
+        return {}
+    wanted = {str(doc_id): doc_id for doc_id in wanted_doc_ids}
+    seen_per_doc: dict[uuid.UUID, set[str]] = {}
+
+    def _record(doc_id: uuid.UUID, case_key: str) -> None:
+        seen_per_doc.setdefault(doc_id, set()).add(case_key)
+
+    legacy_cases = (await db.execute(
+        select(EvalQuestion.id, EvalQuestion.case_id, EvalQuestion.expected_doc_id, EvalQuestion.evidence_anchors)
+        .where(EvalQuestion.knowledge_base_id.in_(kb_ids))
+    )).all()
+    for q_id, q_case_id, doc_id, anchors in legacy_cases:
+        key = str(q_case_id or q_id)
+        linked = {str(doc_id)} if doc_id else set()
+        linked.update(str(a.get("document_id")) for a in anchors or [] if isinstance(a, dict) and a.get("document_id"))
+        for linked_id in linked & wanted.keys():
+            _record(wanted[linked_id], f"case:{key}")
+
+    # Only count the latest published version per EvalDataset so publishing v2/v3 never inflates counts.
+    latest_ver_subq = (
+        select(
+            EvalDatasetVersion.dataset_id,
+            func.max(EvalDatasetVersion.version_no).label("max_ver"),
+        )
+        .join(EvalDataset, EvalDataset.id == EvalDatasetVersion.dataset_id)
+        .where(EvalDataset.knowledge_base_id.in_(kb_ids))
+        .group_by(EvalDatasetVersion.dataset_id)
+        .subquery()
+    )
+    frozen_rows = (await db.execute(
+        select(EvalDatasetVersion.dataset_id, EvalDatasetVersion.cases)
+        .join(
+            latest_ver_subq,
+            (EvalDatasetVersion.dataset_id == latest_ver_subq.c.dataset_id)
+            & (EvalDatasetVersion.version_no == latest_ver_subq.c.max_ver),
+        )
+    )).all()
+    for dataset_id, cases in frozen_rows:
+        for index, case in enumerate(cases or []):
+            if not isinstance(case, dict):
+                continue
+            key = str(case.get("case_id") or f"{dataset_id}:{index}")
+            linked = {str(case.get("expected_doc_id"))} if case.get("expected_doc_id") else set()
+            linked.update(
+                str(a.get("document_id"))
+                for a in case.get("evidence_anchors") or []
+                if isinstance(a, dict) and a.get("document_id")
+            )
+            for linked_id in linked & wanted.keys():
+                _record(wanted[linked_id], f"case:{key}")
+
+    return {doc_id: len(keys) for doc_id, keys in seen_per_doc.items()}
+
+
+async def list_assets(
+    db: AsyncSession,
+    scope,
+    q: str = "",
+    limit: int = 100,
+    offset: int = 0,
+    governance_only: bool = False,
+    facet: str = "all",
+) -> list[dict]:
     stmt = select(Document, KnowledgeBase.name).join(KnowledgeBase).where(Document.knowledge_base_id.in_(scope))
-    if governance_only:
-        # Only lightweight served metadata is needed to detect applicability conflicts.
-        candidates = (await db.execute(select(Document.id, Document.knowledge_base_id, Document.filename)
-            .where(Document.knowledge_base_id.in_(scope), Document.current_version_id.isnot(None),
-                   applicable_condition(business_today())))).all()
-        conflict_ids = list(possible_conflicts(list(candidates)))
-        latest_version = aliased(DocumentVersion)
-        latest_id = (select(DocumentVersion.id).where(DocumentVersion.document_id == Document.id)
-            .order_by(DocumentVersion.version_no.desc()).limit(1).correlate(Document).scalar_subquery())
-        stmt = stmt.outerjoin(latest_version, latest_version.id == latest_id).where(or_(
-            Document.status == "failed", Document.id.in_(conflict_ids),
+    latest_version = aliased(DocumentVersion)
+    latest_id = (select(DocumentVersion.id).where(DocumentVersion.document_id == Document.id)
+        .order_by(DocumentVersion.version_no.desc()).limit(1).correlate(Document).scalar_subquery())
+
+    conflict_ids: list[uuid.UUID] | None = None
+
+    async def _get_conflict_ids() -> list[uuid.UUID]:
+        nonlocal conflict_ids
+        if conflict_ids is None:
+            candidates = (await db.execute(select(Document.id, Document.knowledge_base_id, Document.filename)
+                .where(Document.knowledge_base_id.in_(scope), Document.current_version_id.isnot(None),
+                       applicable_condition(business_today())))).all()
+            conflict_ids = list(possible_conflicts(list(candidates)))
+        return conflict_ids
+
+    joined_latest = False
+    if governance_only or facet == "candidate":
+        c_ids = await _get_conflict_ids()
+        stmt = stmt.outerjoin(latest_version, latest_version.id == latest_id)
+        joined_latest = True
+        governance_cond = or_(
+            Document.status == "failed",
+            Document.id.in_(c_ids),
             latest_version.quality_status.in_(["degraded", "failed"]),
-            latest_version.review_status == "pending", latest_version.publish_status == "pending",
-            latest_version.index_status == "failed", latest_version.duplicate_of_version_id.isnot(None)))
+            latest_version.review_status == "pending",
+            latest_version.publish_status == "pending",
+            latest_version.index_status == "failed",
+            latest_version.duplicate_of_version_id.isnot(None),
+        )
+        if governance_only:
+            stmt = stmt.where(governance_cond)
+        if facet == "candidate":
+            stmt = stmt.where(
+                or_(
+                    governance_cond,
+                    and_(
+                        latest_version.id.isnot(None),
+                        or_(
+                            Document.current_version_id.is_(None),
+                            latest_version.id != Document.current_version_id,
+                        ),
+                    ),
+                )
+            )
+    if facet == "feedback":
+        stmt = stmt.where(
+            exists(select(FeedbackCase.id).where(FeedbackCase.linked_document_id == Document.id))
+        )
+    if facet == "eval":
+        # Scope to documents referenced by at least one eval question or latest dataset version.
+        kb_rows = list(await db.scalars(scope))
+        scoped_doc_ids = set(await db.scalars(select(Document.id).where(Document.knowledge_base_id.in_(scope))))
+        eval_counts_all = await _latest_eval_case_counts(db, set(kb_rows), scoped_doc_ids)
+        eval_doc_ids = [doc_id for doc_id, cnt in eval_counts_all.items() if cnt > 0]
+        if not eval_doc_ids:
+            return []
+        stmt = stmt.where(Document.id.in_(eval_doc_ids))
     if q.strip():
         stmt = stmt.where(Document.filename.ilike(f"%{q.strip()}%"))
+    _ = joined_latest
     rows = (await db.execute(stmt.order_by(Document.updated_at.desc(), Document.id).limit(limit).offset(offset))).all()
     documents = [row[0] for row in rows]
     if not documents:
@@ -158,7 +307,7 @@ async def list_assets(db: AsyncSession, scope, q: str = "", limit: int = 100, of
         d.__dict__["applicability"] = DocumentApplicabilityOut(
             status=a.status, effective_from=a.effective_from, effective_until=a.effective_until,
             superseded_by_document_id=a.superseded_by_document_id, note=a.note,
-            possible_conflicts=[DocumentConflictOut(document_id=i, filename=n) for i,n in conflicts.get(d.id, [])])
+            possible_conflicts=[DocumentConflictOut(document_id=i, filename=n) for i, n in conflicts.get(d.id, [])])
     version_rows = list(await db.scalars(select(DocumentVersion).where(DocumentVersion.document_id.in_([d.id for d in documents]))))
     by_id = {v.id: v for v in version_rows}
     latest = {}
@@ -167,23 +316,11 @@ async def list_assets(db: AsyncSession, scope, q: str = "", limit: int = 100, of
             latest[version.document_id] = version
     feedback_counts = dict((await db.execute(select(FeedbackCase.linked_document_id, func.count()).where(
         FeedbackCase.linked_document_id.in_([d.id for d in documents])).group_by(FeedbackCase.linked_document_id))).all())
-    # Count legacy questions and published-version cases. Multiple anchors for
-    # one document in one case count once; distinct frozen versions count separately.
-    wanted = {str(d.id): d.id for d in documents}
-    case_counts = {}
-    legacy_cases = (await db.execute(select(EvalQuestion.expected_doc_id, EvalQuestion.evidence_anchors)
-        .where(EvalQuestion.knowledge_base_id.in_({d.knowledge_base_id for d in documents})))).all()
-    frozen_cases = (await db.execute(select(EvalDatasetVersion.cases).join(EvalDataset)
-        .where(EvalDataset.knowledge_base_id.in_({d.knowledge_base_id for d in documents})))).scalars()
-    cases_to_count = [{"expected_doc_id": doc_id, "evidence_anchors": anchors}
-                      for doc_id, anchors in legacy_cases]
-    cases_to_count.extend(case for cases in frozen_cases for case in cases)
-    for case in cases_to_count:
-        linked = {str(case.get("expected_doc_id"))}
-        linked.update(str(a.get("document_id")) for a in case.get("evidence_anchors") or [] if isinstance(a, dict))
-        for linked_id in linked & wanted.keys():
-            doc_id = wanted[linked_id]
-            case_counts[doc_id] = case_counts.get(doc_id, 0) + 1
+    case_counts = await _latest_eval_case_counts(
+        db,
+        {d.knowledge_base_id for d in documents},
+        {d.id for d in documents},
+    )
     result = []
     for document, kb_name in rows:
         v = latest.get(document.id)
@@ -213,6 +350,175 @@ async def list_assets(db: AsyncSession, scope, q: str = "", limit: int = 100, of
             "applicability": applicability, "governance_reasons": reasons,
             "feedback_count": feedback_counts.get(document.id, 0), "eval_case_count": case_counts.get(document.id, 0)})
     return result
+
+
+async def get_data_overview(
+    db: AsyncSession,
+    scope,
+    *,
+    kb_id: uuid.UUID | None = None,
+    can_snapshot: bool = False,
+) -> dict:
+    """Aggregate daily data operations health for the authorized scope."""
+    docs = list(await db.scalars(select(Document).where(Document.knowledge_base_id.in_(scope))))
+    doc_ids = [d.id for d in docs]
+    kb_ids = {d.knowledge_base_id for d in docs}
+
+    version_rows = (
+        list(await db.scalars(select(DocumentVersion).where(DocumentVersion.document_id.in_(doc_ids))))
+        if doc_ids
+        else []
+    )
+    by_id = {v.id: v for v in version_rows}
+    latest: dict[uuid.UUID, DocumentVersion] = {}
+    for version in version_rows:
+        if version.document_id not in latest or latest[version.document_id].version_no < version.version_no:
+            latest[version.document_id] = version
+
+    described = await describe_documents(db, docs) if docs else {}
+    conflicts = await served_conflicts(db, docs) if docs else {}
+    feedback_doc_ids = (
+        set(await db.scalars(select(FeedbackCase.linked_document_id).where(
+            FeedbackCase.linked_document_id.in_(doc_ids)).distinct()))
+        if doc_ids
+        else set()
+    )
+    eval_counts = await _latest_eval_case_counts(db, kb_ids, set(doc_ids))
+
+    assets_summary = {
+        "total": len(docs),
+        "indexed": 0,
+        "failed": 0,
+        "processing": 0,
+        "governance_todo": 0,
+        "with_feedback": len(feedback_doc_ids),
+        "with_eval": sum(1 for c in eval_counts.values() if c > 0),
+        "candidate_pending": 0,
+    }
+    quality_summary = {"passed": 0, "degraded": 0, "failed": 0, "unassessed": 0}
+    applicability_summary = {
+        "effective": 0,
+        "expired": 0,
+        "not_yet_effective": 0,
+        "superseded": 0,
+        "conflicts": 0,
+    }
+
+    for doc in docs:
+        if doc.status == "indexed":
+            assets_summary["indexed"] += 1
+        elif doc.status == "failed":
+            assets_summary["failed"] += 1
+        elif doc.status in {"pending", "processing", "uploaded", "parsing", "indexing"}:
+            assets_summary["processing"] += 1
+
+        served = by_id.get(doc.current_version_id)
+        q_status = (served.quality_status if served else "unassessed") or "unassessed"
+        if q_status in quality_summary:
+            quality_summary[q_status] += 1
+        else:
+            quality_summary["unassessed"] += 1
+
+        app_info = described.get(doc.id)
+        if app_info:
+            if app_info.status in {"effective", "unspecified"}:
+                applicability_summary["effective"] += 1
+            elif app_info.status in applicability_summary:
+                applicability_summary[app_info.status] += 1
+        has_conflict = bool(conflicts.get(doc.id))
+        if has_conflict:
+            applicability_summary["conflicts"] += 1
+
+        v = latest.get(doc.id)
+        has_candidate = bool(v and v.id != doc.current_version_id)
+        if has_candidate:
+            assets_summary["candidate_pending"] += 1
+        is_todo = (
+            doc.status == "failed"
+            or has_conflict
+            or bool(
+                v
+                and (
+                    v.quality_status in {"degraded", "failed"}
+                    or v.review_status == "pending"
+                    or v.publish_status == "pending"
+                    or v.index_status == "failed"
+                    or v.duplicate_of_version_id is not None
+                )
+            )
+        )
+        if is_todo:
+            assets_summary["governance_todo"] += 1
+
+    cutoff_24h = datetime.now(timezone.utc) - timedelta(hours=24)
+    cutoff_24h_naive = cutoff_24h.replace(tzinfo=None)
+    all_recent_jobs = list(await db.scalars(
+        select(IngestJob)
+        .outerjoin(Document, Document.id == IngestJob.document_id)
+        .join(KnowledgeBase, KnowledgeBase.id == func.coalesce(Document.knowledge_base_id, IngestJob.knowledge_base_id))
+        .where(
+            KnowledgeBase.id.in_(scope),
+            or_(
+                IngestJob.created_at >= cutoff_24h_naive,
+                IngestJob.status.in_(["pending", "running", "cancel_requested"]),
+            ),
+        )
+    ))
+    jobs_24h = {
+        "total": 0,
+        "running": 0,
+        "pending": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+    }
+    for job in all_recent_jobs:
+        st = job.status or ""
+        if st in {"running", "cancel_requested"}:
+            jobs_24h["running"] += 1
+        elif st == "pending":
+            jobs_24h["pending"] += 1
+        created = job.created_at
+        if created is not None:
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            if created >= cutoff_24h:
+                jobs_24h["total"] += 1
+                if st in {"completed", "indexed", "done"}:
+                    jobs_24h["completed"] += 1
+                elif st == "failed":
+                    jobs_24h["failed"] += 1
+                elif st == "cancelled":
+                    jobs_24h["cancelled"] += 1
+
+    finished = jobs_24h["completed"] + jobs_24h["failed"]
+    jobs_24h["success_rate"] = round(jobs_24h["completed"] / finished, 4) if finished > 0 else None
+
+    snapshots_summary = None
+    if kb_id is not None and can_snapshot:
+        snap_rows = list(await db.scalars(
+            select(KnowledgeSnapshot)
+            .where(KnowledgeSnapshot.knowledge_base_id == kb_id)
+            .order_by(KnowledgeSnapshot.created_at.desc())
+            .limit(200)
+        ))
+        avail = 0
+        unavail = 0
+        for row in snap_rows:
+            status_val, _ = await diagnose_snapshot(db, row)
+            if status_val == "available":
+                avail += 1
+            else:
+                unavail += 1
+        snapshots_summary = {"total": len(snap_rows), "available": avail, "unavailable": unavail}
+
+    return {
+        "assets": assets_summary,
+        "quality": quality_summary,
+        "applicability": applicability_summary,
+        "jobs_24h": jobs_24h,
+        "snapshots": snapshots_summary,
+    }
 
 
 async def list_data_jobs(db: AsyncSession, scope, limit: int = 100, offset: int = 0) -> list[dict]:

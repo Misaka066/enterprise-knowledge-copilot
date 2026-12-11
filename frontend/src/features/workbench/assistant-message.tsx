@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { DropdownMenu, dropdownItemClassName } from "@/components/ui/dropdown-menu";
 import { Icon, IconButton } from "@/components/ui/icon";
+import { formatDurationMs } from "@/components/trace-waterfall";
 import type { Citation, FeedbackCaseReporterView, IssueReportReason, Message, MessageFeedback } from "@/lib/api/types";
 import { citationNeedsRecheck, conflictingCitationFiles, verificationNote } from "@/features/workbench/evidence";
 
@@ -544,13 +545,17 @@ export function AssistantMessage({
   message,
   justArrived = false,
   activeCitation = null,
+  showAdminTrace = false,
   onCitation,
+  onOpenTrace,
   onFeedback,
 }: {
   message: Message;
   justArrived?: boolean;
   activeCitation?: Citation | null;
+  showAdminTrace?: boolean;
   onCitation: (citation: Citation, allCitations?: Citation[]) => void;
+  onOpenTrace?: (message: Message) => void;
   onFeedback?: (messageId: string, feedback: MessageFeedback) => Promise<void>;
 }) {
   // Refusals and failure notices carry no deliverable answer, so their
@@ -565,12 +570,13 @@ export function AssistantMessage({
   );
   const submit = onFeedback ? (feedback: MessageFeedback) => onFeedback(message.id, feedback) : null;
   const canCopyAnswer = Boolean(message.content.trim()) && feedbackMode !== "none";
+  const canInspectTrace = Boolean(showAdminTrace && onOpenTrace);
   const hasVerification = Boolean(
     verificationNote(message)
     || visibleCitations.some(citationNeedsRecheck)
     || conflictingCitationFiles(visibleCitations).length,
   );
-  const hasFooterControls = Boolean(canCopyAnswer || (submit && feedbackMode !== "none"));
+  const hasFooterControls = Boolean(canCopyAnswer || canInspectTrace || (submit && feedbackMode !== "none"));
   const hasMetaSection = visibleCitations.length > 0 || hasVerification || hasFooterControls || Boolean(message.feedback_case);
   return (
     <article id={`message-${message.id}`} className="min-w-0 w-full max-w-[820px] py-1">
@@ -633,6 +639,21 @@ export function AssistantMessage({
             <div className={`${visibleCitations.length ? "mt-1.5" : "mt-3 border-t border-slate-200/80 pt-2"} flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5`}>
               {hasVerification ? <VerificationNote message={message} citations={visibleCitations} /> : <span />}
               <div className="flex flex-wrap items-center gap-1">
+                {canInspectTrace ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTrace?.(message)}
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-950"
+                  >
+                    <Icon name="activity" size="xs" />
+                    <span>执行链路</span>
+                    {message.latency_ms > 0 ? (
+                      <span className="font-mono text-[11px] tabular-nums text-slate-500">
+                        {formatDurationMs(message.latency_ms)}
+                      </span>
+                    ) : null}
+                  </button>
+                ) : null}
                 {canCopyAnswer ? (
                   <IconButton
                     label={answerCopied ? "已复制回答" : "复制回答"}

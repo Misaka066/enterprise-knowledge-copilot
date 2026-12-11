@@ -1,4 +1,7 @@
-vi.mock('@/components/unsaved-changes-provider', () => ({ useUnsavedChanges: () => ({ confirmNavigation: () => true }) }));
+vi.mock('@/components/unsaved-changes-provider', () => ({
+  useUnsavedChanges: () => ({ confirmNavigation: () => true }),
+  useUnsavedChangesOwner: () => undefined,
+}));
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EvalQuestion } from "@/lib/api/types";
@@ -62,7 +65,7 @@ function deferred<T>() {
 describe("EvalPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.searchParams = new URLSearchParams();
+    api.searchParams = new URLSearchParams("mode=legacy");
     api.listKnowledgeBases.mockResolvedValue([{ id: "kb-1", name: "IT", workspace_name: "Demo" }]);
     api.listEvalQuestions.mockResolvedValue([question]);
     api.listEvalRuns.mockResolvedValue([]);
@@ -136,7 +139,7 @@ describe("EvalPage", () => {
 
   it("selects the requested KB when it belongs to the current workspace list", async () => {
     const requestedQuestion = { ...question, id: "requested-question", knowledge_base_id: "kb-2", question: "目标知识库问题" };
-    api.searchParams = new URLSearchParams("kb=kb-2");
+    api.searchParams = new URLSearchParams("kb=kb-2&mode=legacy");
     api.listKnowledgeBases.mockResolvedValue([
       { id: "kb-1", name: "默认知识库", workspace_name: "Demo" },
       { id: "kb-2", name: "目标知识库", workspace_name: "Demo" },
@@ -201,5 +204,12 @@ describe("EvalPage", () => {
     expect(screen.getByText(/待发布版本替换了当前版本/)).toBeInTheDocument();
     expect(screen.getByText(/差异反映知识变化，不按质量回归处理/)).toBeInTheDocument();
     expect(screen.getByText("+0.500")).toBeInTheDocument();
+  });
+
+  it("defaults to the versioned evaluation pipeline when mode param is omitted", async () => {
+    api.searchParams = new URLSearchParams();
+    render(<EvalPage />);
+    const platformTab = await screen.findByRole("button", { name: "版本化评测流水线" });
+    expect(platformTab).toHaveAttribute("aria-current", "page");
   });
 });

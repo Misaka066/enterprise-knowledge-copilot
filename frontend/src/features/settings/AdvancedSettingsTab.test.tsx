@@ -1,8 +1,42 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AppSettings } from "@/lib/api/types";
+import type { AppSettings, ProviderConnection } from "@/lib/api/types";
 import { AdvancedSettingsTab } from "./AdvancedSettingsTab";
 import { withAllowlistDefaults } from "./redaction-allowlist-fields";
+
+const llmConnA: ProviderConnection = {
+  id: "conn-llm-a",
+  name: "主供应商 A",
+  kind: "openai_compatible",
+  base_url: "https://a.test/v1",
+  capabilities: ["llm", "embedding", "rerank"],
+  status: "ready",
+  api_key_configured: true,
+  api_key_hint: "1111",
+  credential_source: "database",
+  available_models: ["gpt-4o", "gpt-4o-mini"],
+  discovered_models: ["gpt-4o", "gpt-4o-mini"],
+  verified_models: ["gpt-4o"],
+  model_discovery_status: "ready",
+  model_discovery_message: "连接可用。",
+  models_refreshed_at: null,
+  catalog_provider_id: "openai",
+  environment_synced: false,
+  last_tested_at: null,
+  last_test_message: "连接可用。",
+  is_read_only: false,
+  created_at: "2026-07-15T00:00:00Z",
+  updated_at: "2026-07-15T00:00:00Z",
+};
+
+const llmConnB: ProviderConnection = {
+  ...llmConnA,
+  id: "conn-llm-b",
+  name: "备选供应商 B",
+  available_models: ["deepseek-chat", "qwen-max"],
+  discovered_models: ["deepseek-chat", "qwen-max"],
+  verified_models: [],
+};
 
 const baseDraft: AppSettings = {
   llm_provider: "openai",
@@ -92,5 +126,29 @@ describe("AdvancedSettingsTab", () => {
 
     fireEvent.click(screen.getByLabelText("按需专业词补充"));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ enable_lexical_anchor_expansion: true }));
+  });
+
+  it("lets admins pick fetched models from a dropdown and manage fallback provider routes", () => {
+    const onChange = vi.fn();
+    render(
+      <AdvancedSettingsTab
+        draft={{ ...baseDraft, llm_connection_id: llmConnA.id, llm_fallback_routes: [] }}
+        connections={[llmConnA, llmConnB]}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "展开「默认对话模型名称」模型列表" }));
+    fireEvent.click(screen.getByRole("option", { name: /^gpt-4o\s+目录/ }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ llm_model: "gpt-4o" }));
+
+    const addButtons = screen.getAllByRole("button", { name: /添加备选/ });
+    // Second FallbackRoutesEditor is for LLM chat fallbacks.
+    fireEvent.click(addButtons[1]);
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        llm_fallback_routes: [{ connection_id: llmConnB.id, model: "deepseek-chat" }],
+      }),
+    );
   });
 });

@@ -1169,6 +1169,195 @@ class WorkspaceConnectionResolutionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(8192, runtime["llm_max_output_tokens"])
         self.assertEqual(str(connection_id), runtime["provider_connection_id"])
 
+    async def test_workspace_merges_workspace_and_platform_fallbacks_in_order(self) -> None:
+        workspace_id = uuid.uuid4()
+        primary_id = uuid.uuid4()
+        ws_fallback_id = uuid.uuid4()
+        platform_fallback_id = uuid.uuid4()
+        policy = SimpleNamespace(
+            daily_budget=0,
+            soft_threshold_percent=80,
+            hard_threshold_percent=120,
+            primary_connection_id=primary_id,
+            fallback_connection_id=ws_fallback_id,
+            primary_provider="",
+            primary_model="primary-model",
+            fallback_provider="",
+            fallback_model="ws-backup-model",
+            max_prompt_tokens=6000,
+            max_output_tokens=4096,
+            override_until=None,
+        )
+
+        class Session:
+            async def scalar(self, statement):
+                return policy if statement.column_descriptions[0]["entity"] is WorkspaceAiPolicy else None
+
+        async def require_ready(_db, connection_id, _capability):
+            return SimpleNamespace(id=connection_id)
+
+        def resolve(connection, _capability):
+            if connection.id == primary_id:
+                return {
+                    "llm_connection_id": str(primary_id),
+                    "llm_provider": "openai",
+                    "llm_base_url": "https://primary.test/v1",
+                    "llm_api_key": "sk-p",
+                }
+            return {
+                "llm_connection_id": str(ws_fallback_id),
+                "llm_provider": "openai",
+                "llm_base_url": "https://ws-backup.test/v1",
+                "llm_api_key": "sk-ws",
+            }
+
+        base_runtime = {
+            "llm_provider": "dev",
+            "llm_model": "dev-llm",
+            "llm_fallbacks": [
+                {
+                    "llm_connection_id": str(ws_fallback_id),
+                    "llm_provider": "openai",
+                    "llm_base_url": "https://ws-backup.test/v1",
+                    "llm_api_key": "sk-ws",
+                    "llm_model": "ws-backup-model",
+                },
+                {
+                    "llm_connection_id": str(platform_fallback_id),
+                    "llm_provider": "openai",
+                    "llm_base_url": "https://platform-backup.test/v1",
+                    "llm_api_key": "sk-plat",
+                    "llm_model": "platform-backup-model",
+                },
+            ],
+        }
+
+        with (
+            patch(
+                "app.services.workspace_ai_policy.require_ready_provider_connection",
+                new=require_ready,
+            ),
+            patch(
+                "app.services.workspace_ai_policy.resolve_connection_runtime",
+                side_effect=resolve,
+            ),
+            patch(
+                "app.services.workspace_ai_policy.attach_approved_quote",
+                new=AsyncMock(),
+            ),
+        ):
+            runtime, budget = await resolve_workspace_runtime_settings(
+                Session(), workspace_id, base_runtime
+            )
+
+        self.assertTrue(budget["fallback_configured"])
+        self.assertEqual(
+            ["ws-backup-model", "platform-backup-model"],
+            [item["llm_model"] for item in runtime["llm_fallbacks"]],
+        )
+        self.assertEqual("ws-backup-model", runtime["llm_fallback"]["llm_model"])
+
+    async def test_delete_connection_blocks_when_referenced_in_fallback_routes(self) -> None:
+        from app.services.provider_connection_service import (
+            ProviderConnectionInUse,
+            delete_provider_connection,
+        )
+
+        connection_id = uuid.uuid4()
+        connection = SimpleNamespace(id=connection_id, is_read_only=False)
+
+        class Session:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def scalar(self, _statement):
+                self.calls += 1
+                if self.calls == 1:
+                    return None
+                return SimpleNamespace(
+                    value={
+                        "llm_fallback_routes": [
+                            {"connection_id": str(connection_id), "model": "backup-m"}
+                        ]
+                    }
+                )
+
+            async def delete(self, _obj):
+                raise AssertionError("referenced fallback connection must not be deleted")
+
+        with self.assertRaises(ProviderConnectionInUse) as ctx:
+            await delete_provider_connection(Session(), connection)
+        self.assertIn("global_settings", ctx.exception.references)
+
+    async def test_get_effective_settings_resolves_platform_fallback_chains(self) -> None:
+        from app.services.provider_connection_service import (
+            ProviderConnectionConfigurationError,
+        )
+        from app.services.settings_service import get_effective_settings
+
+        primary_id = uuid.uuid4()
+        backup_ok_id = uuid.uuid4()
+        backup_bad_id = uuid.uuid4()
+        rerank_backup_id = uuid.uuid4()
+
+        stored = {
+            "llm_connection_id": str(primary_id),
+            "llm_model": "primary-chat",
+            "llm_fallback_routes": [
+                {"connection_id": str(backup_bad_id), "model": "bad-model"},
+                {"connection_id": str(backup_ok_id), "model": "backup-chat"},
+            ],
+            "rerank_fallback_routes": [
+                {"connection_id": str(rerank_backup_id), "model": "backup-rerank"},
+            ],
+        }
+
+        async def require_ready(_db, conn_id, _cap):
+            if conn_id == backup_bad_id:
+                raise ProviderConnectionConfigurationError("provider_connection_not_ready", "llm")
+            return SimpleNamespace(id=conn_id)
+
+        def resolve(conn, cap):
+            if cap == "rerank":
+                return {
+                    "rerank_connection_id": str(conn.id),
+                    "rerank_provider": "api",
+                    "rerank_base_url": "https://rerank-backup.test/v1",
+                    "rerank_api_key": "rk-backup",
+                }
+            return {
+                "llm_connection_id": str(conn.id),
+                "llm_provider": "openai",
+                "llm_base_url": f"https://{conn.id}.test/v1",
+                "llm_api_key": f"sk-{conn.id}",
+            }
+
+        class Session:
+            async def scalar(self, _stmt):
+                return SimpleNamespace(value=stored)
+
+        with (
+            patch(
+                "app.services.settings_service.require_ready_provider_connection",
+                new=require_ready,
+            ),
+            patch(
+                "app.services.settings_service.resolve_connection_runtime",
+                side_effect=resolve,
+            ),
+            patch(
+                "app.services.settings_service.attach_approved_quote",
+                new=AsyncMock(),
+            ),
+        ):
+            runtime = await get_effective_settings(Session())
+
+        self.assertEqual(1, len(runtime["llm_fallbacks"]))
+        self.assertEqual("backup-chat", runtime["llm_fallbacks"][0]["llm_model"])
+        self.assertEqual("backup-chat", runtime["llm_fallback"]["llm_model"])
+        self.assertEqual(1, len(runtime["rerank_fallbacks"]))
+        self.assertEqual("backup-rerank", runtime["rerank_fallbacks"][0]["rerank_model"])
+
 
 if __name__ == "__main__":
     unittest.main()

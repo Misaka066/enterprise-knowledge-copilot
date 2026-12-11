@@ -117,9 +117,40 @@ async def resolve_workspace_runtime_settings(
         runtime["llm_provider"] = selected_legacy_provider or base.get("llm_provider")
         runtime["llm_model"] = selected_model
 
-    # Keep a ready standby route available to the Provider wrapper even while the
-    # budget policy selects primary. This runtime-only object is never returned
-    # through an API response and may contain an environment-resolved credential.
+    # Keep an ordered standby chain available to the Provider wrapper even while
+    # the budget policy selects primary. Workspace-level fallback (if configured)
+    # takes priority, followed by platform-level fallback routes, deduplicated
+    # against the active primary route. This runtime-only object is never returned
+    # through an API response and may contain environment-resolved credentials.
+    runtime.pop("llm_fallback", None)
+    runtime.pop("llm_fallbacks", None)
+    active_sig = (
+        str(runtime.get("llm_connection_id") or ""),
+        str(runtime.get("llm_provider") or ""),
+        str(runtime.get("llm_base_url") or ""),
+        str(runtime.get("llm_model") or "").strip(),
+    )
+    fallback_chain: list[dict[str, Any]] = []
+    seen_fallback_sigs: set[tuple[str, str, str, str]] = {active_sig}
+
+    def _append_fallback(candidate: dict[str, Any] | None) -> None:
+        if not isinstance(candidate, dict):
+            return
+        cand_model = str(candidate.get("llm_model") or "").strip()
+        cand_provider = str(candidate.get("llm_provider") or "").strip()
+        if not cand_model or not cand_provider:
+            return
+        sig = (
+            str(candidate.get("llm_connection_id") or ""),
+            cand_provider,
+            str(candidate.get("llm_base_url") or ""),
+            cand_model,
+        )
+        if sig in seen_fallback_sigs:
+            return
+        seen_fallback_sigs.add(sig)
+        fallback_chain.append(candidate)
+
     if state != "fallback" and fallback_model:
         fallback_runtime: dict[str, Any] | None = None
         if policy.fallback_connection_id is not None:
@@ -153,8 +184,19 @@ async def resolve_workspace_runtime_settings(
                 "llm_base_url": base.get("llm_base_url", ""),
                 "llm_api_key": base.get("llm_api_key", ""),
             }
-        if fallback_runtime is not None:
-            runtime["llm_fallback"] = fallback_runtime
+        _append_fallback(fallback_runtime)
+
+    # Inherit platform-level standby routes after any workspace-specific standby.
+    base_fallbacks = base.get("llm_fallbacks")
+    if isinstance(base_fallbacks, list):
+        for candidate in base_fallbacks:
+            _append_fallback(candidate)
+    elif isinstance(base.get("llm_fallback"), dict):
+        _append_fallback(base.get("llm_fallback"))
+
+    if fallback_chain:
+        runtime["llm_fallbacks"] = fallback_chain
+        runtime["llm_fallback"] = fallback_chain[0]
 
     return runtime, {
         "state": state,
@@ -164,7 +206,7 @@ async def resolve_workspace_runtime_settings(
         "reserved": float(reserved),
         "connection_id": str(selected_connection_id) if selected_connection_id else None,
         "model": runtime.get("llm_model"),
-        "fallback_configured": "llm_fallback" in runtime,
+        "fallback_configured": bool(fallback_chain),
     }
 
 

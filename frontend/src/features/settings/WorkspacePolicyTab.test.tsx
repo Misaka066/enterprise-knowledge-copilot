@@ -50,4 +50,67 @@ describe("WorkspacePolicyTab", () => {
 
     expect(screen.getByText("暂停阈值必须高于节省阈值")).toBeInTheDocument();
   });
+
+  it("exposes fetched models as a searchable dropdown and shows inherited failover order", () => {
+    const update = vi.fn();
+    renderPolicy({
+      update,
+      connections: [
+        {
+          id: "primary-id",
+          name: "主供应商",
+          kind: "openai_compatible",
+          base_url: "https://a.test/v1",
+          capabilities: ["llm"],
+          status: "ready",
+          api_key_configured: true,
+          api_key_hint: "1111",
+          credential_source: "database",
+          available_models: ["gpt-4o", "gpt-4o-mini"],
+          discovered_models: ["gpt-4o", "gpt-4o-mini"],
+          verified_models: ["gpt-4o"],
+          model_discovery_status: "ready",
+          model_discovery_message: "连接可用。",
+          models_refreshed_at: null,
+          catalog_provider_id: null,
+          environment_synced: false,
+          last_tested_at: null,
+          last_test_message: "连接可用。",
+          is_read_only: false,
+          created_at: "2026-07-15T00:00:00Z",
+          updated_at: "2026-07-15T00:00:00Z",
+        },
+        {
+          id: "fallback-id",
+          name: "备用供应商",
+          kind: "openai_compatible",
+          base_url: "https://b.test/v1",
+          capabilities: ["llm"],
+          status: "ready",
+          api_key_configured: true,
+          api_key_hint: "2222",
+          credential_source: "database",
+          available_models: ["deepseek-chat"],
+          discovered_models: ["deepseek-chat"],
+          verified_models: [],
+          model_discovery_status: "ready",
+          model_discovery_message: "连接可用。",
+          models_refreshed_at: null,
+          catalog_provider_id: null,
+          environment_synced: false,
+          last_tested_at: null,
+          last_test_message: "连接可用。",
+          is_read_only: false,
+          created_at: "2026-07-15T00:00:00Z",
+          updated_at: "2026-07-15T00:00:00Z",
+        },
+      ],
+      platformFallbackRoutes: [{ connection_id: "fallback-id", model: "deepseek-chat" }],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "展开「日常使用的模型」模型列表" }));
+    fireEvent.click(screen.getByRole("option", { name: /gpt-4o-mini/ }));
+    expect(update).toHaveBeenCalledWith("primary_model", "gpt-4o-mini");
+    expect(screen.getByText(/故障自动切换顺位/)).toHaveTextContent("备用供应商 / fallback（工作区优先备选） → 备用供应商 / deepseek-chat（平台备选 1）");
+  });
 });

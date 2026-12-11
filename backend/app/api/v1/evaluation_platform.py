@@ -292,6 +292,19 @@ async def update_policy(
     return obj
 
 
+@router.delete("/policies/{id}", status_code=204)
+async def delete_policy(
+    id: uuid.UUID, user=Depends(get_current_user), db=Depends(get_db)
+):
+    obj = await db.get(RegressionPolicy, id)
+    if not obj:
+        raise HTTPException(404)
+    await check(db, user, obj.knowledge_base_id, True)
+    await db.delete(obj)
+    await db.commit()
+    return None
+
+
 @router.get("/datasets/{id}/export")
 async def export_dataset(id: uuid.UUID, user=Depends(get_current_user), db=Depends(get_db)):
     obj = await db.get(EvalDataset, id)

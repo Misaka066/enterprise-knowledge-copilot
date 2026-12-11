@@ -101,7 +101,7 @@ describe('工作台实验、预算与 Prompt', () => {
     await mount();
     expect(screen.getByRole('button', { name: '检查联合验收' })).toBeDisabled();
     expect(screen.queryByRole('checkbox', { name: /running-task/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'task-1 · RAG + Agent' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /RAG\+Agent.*task-1/ }));
     fireEvent.click(screen.getByRole('button', { name: '检查联合验收' }));
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith(`${base}/acceptance`, { knowledge_base_id: 'kb-1', task_ids: ['task-1'] }, 'test-token', expect.any(AbortSignal)));
     const report = await screen.findByRole('region', { name: '联合验收结果' });
@@ -109,7 +109,7 @@ describe('工作台实验、预算与 Prompt', () => {
     expect(report).toHaveTextContent('回流 RAG'); expect(report).toHaveTextContent('回流 Agent');
     expect(report).toHaveTextContent('随机抽检或重点复核尚未完成');
     expect(screen.getByText(/单个实验比较不代表最终达标/)).toBeVisible();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'task-2 · RAG' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /RAG.*task-2/ }));
     expect(screen.queryByRole('region', { name: '联合验收结果' })).not.toBeInTheDocument();
   });
 
@@ -117,8 +117,8 @@ describe('工作台实验、预算与 Prompt', () => {
     vi.mocked(getTasks).mockResolvedValue(Array.from({ length: 5 }, (_, i) => ({ ...task, id: `task-${i + 1}` })));
     const pending = deferred<unknown>(); vi.mocked(apiPost).mockImplementation(() => pending.promise as Promise<never>);
     await mount();
-    for (let i = 1; i <= 4; i++) fireEvent.click(screen.getByRole('checkbox', { name: `task-${i} · RAG` }));
-    expect(screen.getByRole('checkbox', { name: 'task-5 · RAG' })).toBeDisabled();
+    for (let i = 1; i <= 4; i++) fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(`RAG.*task-${i}`) }));
+    expect(screen.getByRole('checkbox', { name: /RAG.*task-5/ })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '检查联合验收' }));
     expect(screen.getByRole('button', { name: '检查联合验收' })).toBeDisabled();
     await act(async () => pending.reject(new Error('acceptance_requires_shared_budget_domain')));
@@ -230,6 +230,13 @@ describe('工作台实验、预算与 Prompt', () => {
 });
 
 describe('工作台运营流程', () => {
+  it('采样配置回显服务端已保存的启用状态与目标题集', async () => {
+    responses[`${base}/sampling?knowledge_base_id=kb-1`] = { enabled: true, dataset_id: 'dataset-1', target_size: 100 };
+    await mount(); tab('采样标注');
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: '启用采样' })).toBeChecked());
+    expect(screen.getByLabelText('采样目标题集')).toHaveValue('dataset-1');
+  });
+
   it('默认采样让服务端沿用或创建 mixed 回流集合', async () => {
     await mount(); tab('采样标注'); await screen.findByRole('heading', { name: '回流问题' });
     fireEvent.click(screen.getByRole('checkbox', { name: '启用采样' }));

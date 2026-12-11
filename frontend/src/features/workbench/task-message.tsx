@@ -2,6 +2,7 @@
 
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { formatDurationMs } from "@/components/trace-waterfall";
 import { agentStatusLabel, agentStatusVariant, agentToolLabel } from "@/lib/agent-status";
 import type { AgentRun, Message } from "@/lib/api/types";
 
@@ -24,7 +25,19 @@ function pendingReceiptSummary(run: AgentRun | null | undefined): string | null 
   return detail ? `${verb}：${action} · ${detail}` : `${verb}：${action}`;
 }
 
-export function TaskMessage({ message, run, refreshFailed, onOpen }: { message: Message; run?: AgentRun | null; refreshFailed?: boolean; onOpen: () => void }) {
+export function TaskMessage({
+  message,
+  run,
+  refreshFailed,
+  showAdminMetrics = false,
+  onOpen,
+}: {
+  message: Message;
+  run?: AgentRun | null;
+  refreshFailed?: boolean;
+  showAdminMetrics?: boolean;
+  onOpen: () => void;
+}) {
   const status = run?.status;
   const simulated = Boolean(run?.simulated || run?.execution_mode === "simulated");
   const latestStep = run?.steps[run.steps.length - 1];
@@ -51,7 +64,18 @@ export function TaskMessage({ message, run, refreshFailed, onOpen }: { message: 
           <p className="mt-2 break-words text-xs text-slate-600">最近一步：{agentToolLabel(latestStep.tool_name)}</p>
         ) : null}
         {refreshFailed ? <p role="status" className="mt-2 text-xs text-amber-900">状态暂时无法刷新，以上为上次读取结果，正在重试。</p> : null}
-        {simulated ? <p className="mt-1.5 text-xs text-slate-500">模拟执行</p> : null}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          {simulated ? <span>模拟执行</span> : null}
+          {showAdminMetrics && run ? (
+            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-slate-500" aria-label="管理员执行统计">
+              <Icon name="activity" size="xs" />
+              <span>{run.steps.length} 步</span>
+              {run.total_duration_ms != null && run.total_duration_ms > 0 ? (
+                <span>· {formatDurationMs(run.total_duration_ms)}</span>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
       </button>
     </article>
   );

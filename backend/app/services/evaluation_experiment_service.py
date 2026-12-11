@@ -80,8 +80,15 @@ async def resolve_experiment_variant(db, user, experiment, variant, *, base=None
         if not row or row.knowledge_base_id != kb.id or row.module != experiment.definition["module"]:
             raise ValueError("experiment_prompt_scope_mismatch")
         prompt = row.content
-    return await resolve_variant(db, runtime, module=experiment.definition["module"],
-                                 parameters=variant["parameters"], prompt=prompt)
+    strip_fallback = experiment.definition.get("purpose") != "acceptance"
+    return await resolve_variant(
+        db,
+        runtime,
+        module=experiment.definition["module"],
+        parameters=variant["parameters"],
+        prompt=prompt,
+        strip_fallback=strip_fallback,
+    )
 
 
 async def validate_replay_source(db, experiment, source, cases, runtime):
@@ -131,6 +138,8 @@ async def create_experiment(db, user, payload):
         snapshot_id=payload.snapshot_id or version.snapshot_id,
         budget_domain_id=domain.id, definition=definition)
     base = await runtime_for(db, kb, user)
+    if payload.purpose != "acceptance" and (base.get("llm_fallback") or base.get("llm_fallbacks") or base.get("rerank_fallbacks")):
+        definition["failover_stripped"] = True
     await validate_replay_source(db, experiment, source, version.cases, base)
     definition["frozen_variants"] = {}
     for variant in definition["variants"]:

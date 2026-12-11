@@ -1,7 +1,27 @@
 import uuid
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class FallbackRouteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    connection_id: uuid.UUID
+    model: str = Field(min_length=1, max_length=256)
+
+    @field_validator("model")
+    @classmethod
+    def _strip_model(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("fallback model must not be blank")
+        return cleaned
+
+
+class FallbackRouteOut(BaseModel):
+    connection_id: uuid.UUID
+    model: str
 
 
 class RedactionAllowlistIn(BaseModel):
@@ -23,6 +43,7 @@ class SettingsUpdate(BaseModel):
     llm_model: str | None = None
     llm_max_output_tokens: int | None = Field(default=None, ge=256, le=16384)
     llm_connection_id: uuid.UUID | None = None
+    llm_fallback_routes: list[FallbackRouteIn] | None = Field(default=None, max_length=5)
     llm_pricing_mode: Literal["catalog", "custom"] | None = None
     llm_input_cost_per_million: float | None = Field(default=None, ge=0)
     llm_output_cost_per_million: float | None = Field(default=None, ge=0)
@@ -55,6 +76,7 @@ class SettingsUpdate(BaseModel):
     rerank_base_url: str | None = None
     rerank_model: str | None = None
     rerank_connection_id: uuid.UUID | None = None
+    rerank_fallback_routes: list[FallbackRouteIn] | None = Field(default=None, max_length=5)
     enable_query_rewrite: bool | None = None
     enable_verifier: bool | None = None
     enable_llm_contextualizer: bool | None = None
@@ -85,6 +107,7 @@ class SettingsOut(BaseModel):
     llm_model: str
     llm_max_output_tokens: int
     llm_connection_id: uuid.UUID | None
+    llm_fallback_routes: list[FallbackRouteOut] = Field(default_factory=list)
     llm_pricing_mode: Literal["catalog", "custom"]
     llm_input_cost_per_million: float
     llm_output_cost_per_million: float
@@ -121,6 +144,7 @@ class SettingsOut(BaseModel):
     rerank_api_key_set: bool
     rerank_model: str
     rerank_connection_id: uuid.UUID | None
+    rerank_fallback_routes: list[FallbackRouteOut] = Field(default_factory=list)
     enable_query_rewrite: bool
     enable_verifier: bool
     enable_llm_contextualizer: bool

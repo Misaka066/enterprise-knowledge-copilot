@@ -80,7 +80,7 @@ async def validate_acceptance_runtime(db, kb, user, runtime, purpose='quality'):
         raise RuntimeError("acceptance_cost_actor_mismatch")
     # A fixed candidate cannot silently switch models; the synthetic Markdown
     # corpus does not need a remote visual parser or graph builder.
-    if runtime.get("llm_fallback") or runtime.get("enable_graphrag") or runtime.get("graph_auto_build"):
+    if runtime.get("llm_fallback") or runtime.get("llm_fallbacks") or runtime.get("rerank_fallbacks") or runtime.get("enable_graphrag") or runtime.get("graph_auto_build"):
         raise RuntimeError("acceptance_fixed_route_required")
     if runtime.get("parser_profile") != "fast" or runtime.get("enable_vision_fallback"):
         raise RuntimeError("acceptance_text_parser_required")

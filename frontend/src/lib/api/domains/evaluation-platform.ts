@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut, createIdempotencyKey, requestJson } from '../transport';
+import { apiDelete, apiGet, apiPost, apiPut, createIdempotencyKey, requestJson, requestStream } from '../transport';
 export type DatasetKind = 'rag' | 'agent_contract' | 'agent' | 'mixed';
 export type EvaluationConfig = { contract_version: 'evaluation-quality/v1'; dataset_role: 'core' | 'online' | 'development'; case_pass_score: number; weights: Record<'rag' | 'agent', Record<'process' | 'result' | 'expression', number>> };
 export type Dataset = {id:string;name:string;kind:DatasetKind;knowledge_base_id:string;draft_cases:Record<string,unknown>[];evaluation_config?:Partial<EvaluationConfig>};
@@ -16,12 +16,29 @@ export const submitTask=(t:string,p:TaskInput)=>requestJson<EvaluationTask>('POS
 export const getBudgetDomains=(t:string,k:string,s?:AbortSignal)=>apiGet<BudgetDomain[]>(`/eval/workbench/budgets?knowledge_base_id=${encodeURIComponent(k)}`,t,s);
 export const cancelTask=(t:string,id:string)=>apiPost<EvaluationTask>(`/eval/tasks/${id}/cancel`,{},t);
 export const getReport=(t:string,id:string)=>apiGet<Record<string,unknown>>(`/eval/tasks/${id}/report`,t);
+export const getMarkdownReport=async(t:string,id:string)=>{
+ const res=await requestStream(`/eval/tasks/${encodeURIComponent(id)}/report?format=markdown`,{method:'GET',token:t});
+ return res.text();
+};
 export const getPolicies=(t:string,k:string,s?:AbortSignal)=>apiGet<RegressionPolicy[]>(`/eval/policies?knowledge_base_id=${k}`,t,s);
 export const savePolicy=(t:string,p:Omit<RegressionPolicy,'id'>,id?:string)=>{
  const {knowledge_base_id,version_id,snapshot_id,baseline_run_id,enabled,triggers,max_cost_usd,run_generation}=p;
  const body={knowledge_base_id,version_id,snapshot_id,baseline_run_id,enabled,triggers,max_cost_usd,run_generation};
  return id?apiPut<RegressionPolicy>(`/eval/policies/${id}`,body,t):apiPost<RegressionPolicy>('/eval/policies',body,t);
 };
+export const deletePolicy=(t:string,id:string)=>apiDelete(`/eval/policies/${encodeURIComponent(id)}`,t);
+
+export type SamplingPolicy={
+ id?:string;
+ knowledge_base_id:string;
+ enabled:boolean;
+ target_size:number;
+ dataset_id:string|null;
+ last_collected_at:string|null;
+ next_refresh_at:string|null;
+ last_result:Record<string,unknown>;
+};
+export const getSamplingPolicy=(t:string,k:string,s?:AbortSignal)=>apiGet<SamplingPolicy>(`/eval/workbench/sampling?knowledge_base_id=${encodeURIComponent(k)}`,t,s);
 
 export type EvaluationEvent={id:string;event_type:string;identity:string;created_at:string;processed_at:string|null;status:'pending'|'dispatched'|'failed';dispatch_errors:Record<string,string>};
 export const getEvents=(t:string,k:string,s?:AbortSignal)=>apiGet<EvaluationEvent[]>(`/eval/events?knowledge_base_id=${k}`,t,s);

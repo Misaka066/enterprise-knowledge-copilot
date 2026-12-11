@@ -1,6 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode, type SVGProps } from "react";
 
 export type IconName =
+  | "activity"
   | "alert"
   | "alert-circle"
   | "arrow-left"
@@ -44,6 +45,7 @@ export type IconName =
   | "workspace";
 
 const paths: Record<IconName, ReactNode> = {
+  activity: <path d="M3 12h4l3-7 4 14 3-7h4" />,
   alert: <path d="M12 9v4m0 4h.01M10.3 4.8 3.2 17a2 2 0 0 0 1.7 3h14.2a2 2 0 0 0 1.7-3L13.7 4.8a2 2 0 0 0-3.4 0Z" />,
   "alert-circle": <path d="M12 8v4.5m0 3.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />,
   "arrow-left": <path d="m14.5 5-7 7 7 7M8 12h12" />,

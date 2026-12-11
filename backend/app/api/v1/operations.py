@@ -2,6 +2,8 @@
 
 import uuid
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +21,11 @@ from app.services.external_write_service import (
     reconcile_external_write,
 )
 from app.services.ticket_service import get_ticket_adapter
+from app.services.observability_service import (
+    get_observability_summary,
+    get_observability_trace_detail,
+    list_observability_traces,
+)
 from app.providers.resilience import provider_runtime_health
 
 
@@ -120,3 +127,54 @@ async def reconcile_external_write_operation(
         reconciliation_state=result.state,
         replacement_approval_id=replacement.id if replacement is not None else None,
     )
+
+
+@router.get("/observability/summary")
+async def observability_summary(
+    hours: int = Query(default=24, ge=1, le=720),
+    workspace_id: uuid.UUID | None = None,
+    user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return await get_observability_summary(db, hours=hours, workspace_id=workspace_id)
+
+
+@router.get("/observability/traces")
+async def observability_traces(
+    hours: int = Query(default=24, ge=1, le=720),
+    workspace_id: uuid.UUID | None = None,
+    kind: Literal["all", "chat", "agent"] = "all",
+    min_latency_ms: int | None = Query(default=None, ge=0),
+    status_filter: str | None = Query(default=None, alias="status"),
+    failover_only: bool = False,
+    q: str = Query(default="", max_length=200),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return await list_observability_traces(
+        db,
+        hours=hours,
+        workspace_id=workspace_id,
+        kind=kind,
+        min_latency_ms=min_latency_ms,
+        status_filter=status_filter,
+        failover_only=failover_only,
+        q=q,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/observability/traces/{kind}/{item_id}")
+async def observability_trace_detail(
+    kind: Literal["chat", "agent"],
+    item_id: uuid.UUID,
+    user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    detail = await get_observability_trace_detail(db, kind=kind, item_id=item_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Trace not found")
+    return detail

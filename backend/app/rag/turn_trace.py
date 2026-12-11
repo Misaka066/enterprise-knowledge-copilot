@@ -80,6 +80,36 @@ def _claims(answer: str, verification: VerificationResult) -> list[dict[str, Any
     return rows
 
 
+def _safe_invocations(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    rows: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        rows.append(
+            {
+                "purpose": str(item.get("purpose") or ""),
+                "capability": str(item.get("capability") or "llm"),
+                "provider": item.get("provider"),
+                "model": item.get("model"),
+                "route_id": item.get("route_id"),
+                "attempt": int(item.get("attempt") or 1),
+                "status": str(item.get("status") or "completed"),
+                "latency_ms": max(0, int(item.get("latency_ms") or 0)),
+                "ttft_ms": round(float(item["provider_ttft_ms"]), 1)
+                if isinstance(item.get("provider_ttft_ms"), (int, float))
+                else None,
+                "token_in": max(0, int(item.get("token_in") or 0)),
+                "token_out": max(0, int(item.get("token_out") or 0)),
+                "cost": round(float(item["cost"]), 6)
+                if isinstance(item.get("cost"), (int, float))
+                else None,
+            }
+        )
+    return rows
+
+
 def build_turn_trace(
     *,
     route: str,
@@ -92,6 +122,7 @@ def build_turn_trace(
     answer: str,
     verification: VerificationResult,
     execution: dict[str, Any],
+    stages: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     retrieval = []
     for round_ in rounds:
@@ -150,4 +181,12 @@ def build_turn_trace(
             "by_purpose": dict(execution.get("calls_by_purpose") or {}),
             "corrections": execution.get("corrections", 0),
         },
+        "total_latency_ms": max(0, int(execution.get("latency_ms") or 0)),
+        "ttft_ms": round(float(execution["provider_ttft_ms"]), 1)
+        if isinstance(execution.get("provider_ttft_ms"), (int, float))
+        else None,
+        "stages": list(stages or []),
+        "invocations": _safe_invocations(execution.get("invocations")),
+        "failover_count": len(execution.get("failover_events") or []),
+        "failover_events": list(execution.get("failover_events") or []),
     }

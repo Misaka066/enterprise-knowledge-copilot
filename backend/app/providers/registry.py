@@ -38,6 +38,7 @@ from app.providers.openai_compatible import (
 )
 from app.providers.resilience import (
     FailoverLLM,
+    FailoverReranker,
     ResilientEmbedding,
     ResilientLLM,
     ResilientOcr,
@@ -272,9 +273,24 @@ def get_llm(
         purpose=purpose,
         route_capability=route_capability,
     )
-    fallback = (runtime_settings or {}).get("llm_fallback") if allow_primary_fallback else None
-    if isinstance(fallback, dict) and fallback.get("llm_model") and fallback.get("llm_provider"):
+    fallback_entries: list[dict[str, Any]] = []
+    if allow_primary_fallback and runtime_settings:
+        raw_fallbacks = runtime_settings.get("llm_fallbacks")
+        if isinstance(raw_fallbacks, list) and raw_fallbacks:
+            fallback_entries = [item for item in raw_fallbacks if isinstance(item, dict)]
+        else:
+            single_fallback = runtime_settings.get("llm_fallback")
+            if isinstance(single_fallback, dict):
+                fallback_entries = [single_fallback]
+    built_fallbacks: list[tuple[LLMProvider, str]] = []
+    for fallback in fallback_entries:
+        if not (fallback.get("llm_model") and fallback.get("llm_provider")):
+            continue
         fallback_runtime = {**(runtime_settings or {}), **fallback, "provider_resilience_enabled": True}
+        # Avoid carrying parent's primary connection id into a legacy/env fallback route.
+        if "llm_connection_id" not in fallback:
+            fallback_runtime.pop("llm_connection_id", None)
+            fallback_runtime.pop("provider_connection_id", None)
         fallback_cap = output_token_cap(fallback_runtime, purpose, max_output_tokens)
         fallback_provider = str(fallback_runtime["llm_provider"])
         fallback_model = str(fallback_runtime["llm_model"])
@@ -287,11 +303,12 @@ def get_llm(
             cap=fallback_cap,
             purpose=purpose,
         )
+        built_fallbacks.append((fallback_llm, f"{fallback_provider}:{fallback_model}"))
+    if built_fallbacks:
         llm = FailoverLLM(
             llm,
-            fallback_llm,
+            fallbacks=built_fallbacks,
             primary_label=f"{provider}:{model}",
-            fallback_label=f"{fallback_provider}:{fallback_model}",
         )
     if (runtime_settings or {}).get("_evaluation_modules") and purpose in PURPOSE_MODULE:
         llm = ConfiguredLLM(llm, prompt=runtime_settings.get("_evaluation_prompt"),
@@ -397,17 +414,18 @@ def get_embedder(runtime_settings: dict[str, Any] | None = None) -> EmbeddingPro
     return embedder
 
 
-def get_reranker(runtime_settings: dict[str, Any] | None = None) -> RerankProvider | None:
-    provider = _runtime_value(runtime_settings, "rerank_provider", settings.rerank_provider)
-    if provider == "none":
-        return None
+def _single_reranker(
+    runtime_settings: dict[str, Any] | None,
+    *,
+    provider: str,
+    model: str,
+    base_url: str,
+    api_key: str,
+) -> RerankProvider:
     if provider == "dev":
         embedding_dim = _runtime_int(runtime_settings, "embedding_dim", settings.embedding_dim)
         return DevRerank(dim=embedding_dim)
     # api / cohere / openai / local_bge(托管):统一走 OpenAI 兼容 /rerank 端点。
-    base_url = _runtime_value(runtime_settings, "rerank_base_url", settings.rerank_base_url)
-    api_key = _runtime_value(runtime_settings, "rerank_api_key", settings.rerank_api_key)
-    model = _runtime_value(runtime_settings, "rerank_model", settings.rerank_model)
     reranker: RerankProvider = OpenAICompatibleRerank(base_url=base_url, api_key=api_key, model=model)
     route_id = _route_id(runtime_settings, provider, model, "rerank")
     if current_execution_meter() is not None:
@@ -431,6 +449,50 @@ def get_reranker(runtime_settings: dict[str, Any] | None = None) -> RerankProvid
             route_id=route_id,
             policy=RetryPolicy.from_runtime(runtime_settings),
             metadata_probe=metadata_probe_for(provider, base_url, api_key),
+        )
+    return reranker
+
+
+def get_reranker(runtime_settings: dict[str, Any] | None = None) -> RerankProvider | None:
+    provider = _runtime_value(runtime_settings, "rerank_provider", settings.rerank_provider)
+    if provider == "none":
+        return None
+    base_url = _runtime_value(runtime_settings, "rerank_base_url", settings.rerank_base_url)
+    api_key = _runtime_value(runtime_settings, "rerank_api_key", settings.rerank_api_key)
+    model = _runtime_value(runtime_settings, "rerank_model", settings.rerank_model)
+    reranker = _single_reranker(
+        runtime_settings,
+        provider=provider,
+        model=model,
+        base_url=base_url,
+        api_key=api_key,
+    )
+    raw_fallbacks = (runtime_settings or {}).get("rerank_fallbacks")
+    built_fallbacks: list[tuple[RerankProvider, str]] = []
+    if isinstance(raw_fallbacks, list):
+        for fallback in raw_fallbacks:
+            if not isinstance(fallback, dict):
+                continue
+            fb_provider = str(fallback.get("rerank_provider") or "").strip()
+            fb_model = str(fallback.get("rerank_model") or "").strip()
+            if not fb_provider or fb_provider == "none" or not fb_model:
+                continue
+            fallback_runtime = {**(runtime_settings or {}), **fallback, "provider_resilience_enabled": True}
+            if "rerank_connection_id" not in fallback:
+                fallback_runtime.pop("rerank_connection_id", None)
+            fb_reranker = _single_reranker(
+                fallback_runtime,
+                provider=fb_provider,
+                model=fb_model,
+                base_url=str(fallback_runtime.get("rerank_base_url") or settings.rerank_base_url),
+                api_key=str(fallback_runtime.get("rerank_api_key") or ""),
+            )
+            built_fallbacks.append((fb_reranker, f"{fb_provider}:{fb_model}"))
+    if built_fallbacks:
+        reranker = FailoverReranker(
+            reranker,
+            built_fallbacks,
+            primary_label=f"{provider}:{model}",
         )
     return reranker
 

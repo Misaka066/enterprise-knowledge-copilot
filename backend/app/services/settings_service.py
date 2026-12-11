@@ -16,6 +16,7 @@ from app.schemas.settings import SettingsUpdate
 from app.providers.dialect import runtime_provider_for_kind
 from app.services.provider_connection_service import (
     ProviderConnectionConfigurationError,
+    ProviderCredentialError,
     require_ready_provider_connection,
     resolve_connection_runtime,
 )
@@ -37,6 +38,7 @@ def default_settings() -> dict[str, Any]:
         "llm_model": settings.llm_model,
         "llm_max_output_tokens": settings.llm_max_output_tokens,
         "llm_connection_id": None,
+        "llm_fallback_routes": [],
         "llm_pricing_mode": settings.llm_pricing_mode,
         "llm_input_cost_per_million": settings.llm_input_cost_per_million,
         "llm_output_cost_per_million": settings.llm_output_cost_per_million,
@@ -70,6 +72,7 @@ def default_settings() -> dict[str, Any]:
         "rerank_base_url": settings.rerank_base_url,
         "rerank_model": settings.rerank_model,
         "rerank_connection_id": None,
+        "rerank_fallback_routes": [],
         "enable_query_rewrite": settings.enable_query_rewrite,
         "enable_verifier": settings.enable_verifier,
         "enable_llm_contextualizer": settings.enable_llm_contextualizer,
@@ -114,6 +117,7 @@ def _to_out(values: dict[str, Any], budget: dict[str, Any]) -> dict[str, Any]:
         "llm_model": values["llm_model"],
         "llm_max_output_tokens": values["llm_max_output_tokens"],
         "llm_connection_id": values["llm_connection_id"],
+        "llm_fallback_routes": values["llm_fallback_routes"],
         "llm_pricing_mode": values["llm_pricing_mode"],
         "llm_input_cost_per_million": values["llm_input_cost_per_million"],
         "llm_output_cost_per_million": values["llm_output_cost_per_million"],
@@ -150,6 +154,7 @@ def _to_out(values: dict[str, Any], budget: dict[str, Any]) -> dict[str, Any]:
         "rerank_api_key_set": bool(settings.rerank_api_key),
         "rerank_model": values["rerank_model"],
         "rerank_connection_id": values["rerank_connection_id"],
+        "rerank_fallback_routes": values["rerank_fallback_routes"],
         "enable_query_rewrite": values["enable_query_rewrite"],
         "enable_verifier": values["enable_verifier"],
         "enable_llm_contextualizer": values["enable_llm_contextualizer"],
@@ -171,6 +176,32 @@ def _to_out(values: dict[str, Any], budget: dict[str, Any]) -> dict[str, Any]:
         "redaction_allowlist": values["redaction_allowlist"],
         **budget,
     }
+
+
+def _normalize_fallback_routes(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    result: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        conn_raw = item.get("connection_id")
+        model = str(item.get("model") or "").strip()
+        if not conn_raw or not model:
+            continue
+        try:
+            conn_id = str(uuid.UUID(str(conn_raw)))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        key = (conn_id, model)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append({"connection_id": conn_id, "model": model})
+        if len(result) >= 5:
+            break
+    return result
 
 
 def _normalize(values: dict[str, Any]) -> dict[str, Any]:
@@ -213,6 +244,12 @@ def _normalize(values: dict[str, Any]) -> dict[str, Any]:
         "ocr_connection_id",
     ):
         normalized[key] = str(normalized[key]) if normalized.get(key) else None
+    normalized["llm_fallback_routes"] = _normalize_fallback_routes(
+        normalized.get("llm_fallback_routes")
+    )
+    normalized["rerank_fallback_routes"] = _normalize_fallback_routes(
+        normalized.get("rerank_fallback_routes")
+    )
     normalized["max_daily_model_cost"] = max(0.0, float(normalized["max_daily_model_cost"]))
     normalized["llm_input_cost_per_million"] = max(
         0.0, float(normalized["llm_input_cost_per_million"])
@@ -382,6 +419,53 @@ async def get_effective_settings(db: AsyncSession) -> dict[str, Any]:
                 model=str(values["router_model"]),
                 capability="llm",
             )
+    for capability, routes_key, runtime_list_key in (
+        ("llm", "llm_fallback_routes", "llm_fallbacks"),
+        ("rerank", "rerank_fallback_routes", "rerank_fallbacks"),
+    ):
+        resolved_fallbacks: list[dict[str, Any]] = []
+        primary_sig = (
+            str(runtime.get(f"{capability}_connection_id") or ""),
+            str(runtime.get(f"{capability}_model") or "").strip(),
+        )
+        seen_sigs: set[tuple[str, str]] = {primary_sig}
+        for entry in values.get(routes_key) or []:
+            conn_str = str(entry.get("connection_id") or "")
+            model_name = str(entry.get("model") or "").strip()
+            if not conn_str or not model_name:
+                continue
+            sig = (conn_str, model_name)
+            if sig in seen_sigs:
+                continue
+            try:
+                parsed_id = uuid.UUID(conn_str)
+                fb_conn = await require_ready_provider_connection(db, parsed_id, capability)
+                fb_runtime = {
+                    **resolve_connection_runtime(fb_conn, capability),
+                    f"{capability}_model": model_name,
+                }
+                await attach_approved_quote(
+                    db,
+                    fb_runtime,
+                    connection_id=parsed_id,
+                    model=model_name,
+                    capability=capability,
+                )
+            except (
+                AttributeError,
+                TypeError,
+                ValueError,
+                ProviderConnectionConfigurationError,
+                ProviderCredentialError,
+            ):
+                # Standby route failure never blocks the primary route.
+                continue
+            seen_sigs.add(sig)
+            resolved_fallbacks.append(fb_runtime)
+        if resolved_fallbacks:
+            runtime[runtime_list_key] = resolved_fallbacks
+            if capability == "llm":
+                runtime["llm_fallback"] = resolved_fallbacks[0]
     return runtime
 
 
@@ -494,6 +578,30 @@ async def update_settings(db: AsyncSession, payload: SettingsUpdate) -> dict[str
                 capabilities=("llm",),
             )
     await validate_enabled_workspace_budget_pricing(db, pricing_values)
+    for capability, routes_key in (
+        ("llm", "llm_fallback_routes"),
+        ("rerank", "rerank_fallback_routes"),
+    ):
+        for entry in normalized.get(routes_key) or []:
+            fb_conn_id = uuid.UUID(str(entry["connection_id"]))
+            fb_conn = await require_ready_provider_connection(db, fb_conn_id, capability)
+            fb_model = str(entry["model"])
+            fb_pricing = {
+                **pricing_values,
+                f"{capability}_provider": runtime_provider_for_kind(fb_conn.kind, capability),
+                f"{capability}_model": fb_model,
+                f"{capability}_connection_id": str(fb_conn_id),
+            }
+            if capability == "llm":
+                fb_pricing["provider_connection_id"] = str(fb_conn_id)
+            await attach_approved_quote(
+                db,
+                fb_pricing,
+                connection_id=fb_conn_id,
+                model=fb_model,
+                capability=capability,
+            )
+            validate_budget_pricing(fb_pricing, capabilities=(capability,))
     persisted = {key: normalized[key] for key in default_settings()}
 
     if row is None:

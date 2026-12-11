@@ -11,16 +11,18 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useAppSession } from "@/components/app-session-provider";
 import { agentErrorMessage, agentStatusLabel, agentStatusVariant, agentToolLabel } from "@/lib/agent-status";
 import { decideAgentApproval } from "@/lib/api/domains/agent-runs";
-import { getCitationContext } from "@/lib/api/domains/chat";
+import { getCitationContext, getMessageTrace } from "@/lib/api/domains/chat";
+import { ApiError } from "@/lib/api/transport";
+import { TraceWaterfall, formatDurationMs } from "@/components/trace-waterfall";
 import {
   applicabilityLabel,
   applicabilityLapsed,
   applicabilityPeriod,
   versionStatusText,
 } from "@/features/workbench/evidence";
-import type { AgentStep, Citation } from "@/lib/api/types";
+import type { AgentStep, Citation, Message } from "@/lib/api/types";
 
-type InspectorTab = "citation" | "agent";
+type InspectorTab = "citation" | "agent" | "trace";
 
 const PRIORITY_LABELS: Record<string, string> = { low: "低", normal: "普通", high: "高", urgent: "紧急" };
 const TICKET_STATUS_LABELS: Record<string, string> = { open: "打开", in_progress: "处理中", resolved: "已解决" };
@@ -189,18 +191,75 @@ function AgentDetail({ runId, token, onUpdated }: { runId: string; token: string
       ),
   );
   const demoAwaitingAdmin = Boolean(run.simulated && user?.is_demo && pending && !canApprove);
+  const showAdminMetrics = Boolean(user?.role === "admin" && !user?.is_demo);
   const ticketKey = typeof run.result.ticket_key === "string" ? run.result.ticket_key : "";
+  const maxStepDuration = Math.max(
+    1,
+    ...run.steps.map((step) => (typeof step.duration_ms === "number" ? step.duration_ms : 0)),
+  );
   return (
     <div className="space-y-5 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><p className="text-xs text-slate-500">{run.simulated ? "模拟任务" : "任务"}</p><p className="mt-1 break-words text-sm font-medium text-slate-900">{run.input}</p></div>
         <StatusBadge variant={agentStatusVariant(run.status)}>{run.simulated && run.status === "completed" ? "模拟已完成" : agentStatusLabel(run.status)}</StatusBadge>
       </div>
+      {showAdminMetrics ? (
+        <dl className="grid grid-cols-2 gap-2 text-xs" aria-label="管理员任务耗时统计">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
+            <dt className="text-slate-500">总耗时</dt>
+            <dd className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900">
+              {formatDurationMs(run.total_duration_ms)}
+            </dd>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
+            <dt className="text-slate-500">执行步数</dt>
+            <dd className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900">
+              {run.steps.length} 步
+            </dd>
+          </div>
+        </dl>
+      ) : null}
       {run.error ? <p className="border-l-2 border-red-500 bg-red-50 px-3 py-2 text-sm leading-6 text-red-800">{agentErrorMessage(run.error)}</p> : null}
       <section>
         <h3 className="text-xs font-medium text-slate-500">执行过程</h3>
         <ol className="mt-2 space-y-2">
-          {run.steps.map((step) => <li key={step.id} className={`border-l pl-3 ${pendingStep?.id === step.id ? "border-amber-500" : "border-slate-200"}`}><div className="flex items-center justify-between gap-3"><span className="text-sm text-slate-800">{step.sequence}. {agentToolLabel(step.tool_name)}{pendingStep?.id === step.id ? <span className="ml-2 text-xs font-medium text-amber-800">当前审批</span> : null}</span><StatusBadge variant={agentStatusVariant(step.status)}>{agentStatusLabel(step.status)}</StatusBadge></div>{step.error ? <p className="mt-1 text-xs text-red-700">{agentErrorMessage(step.error)}</p> : null}</li>)}
+          {run.steps.map((step) => {
+            const hasArgs = step.arguments && Object.keys(step.arguments).length > 0;
+            const barWidth =
+              showAdminMetrics && typeof step.duration_ms === "number" && step.duration_ms > 0
+                ? Math.max(4, Math.round((step.duration_ms / maxStepDuration) * 100))
+                : 0;
+            return (
+              <li key={step.id} className={`border-l pl-3 ${pendingStep?.id === step.id ? "border-amber-500" : "border-slate-200"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 text-sm text-slate-800">
+                    {step.sequence}. {agentToolLabel(step.tool_name)}
+                    {pendingStep?.id === step.id ? <span className="ml-2 text-xs font-medium text-amber-800">当前审批</span> : null}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {showAdminMetrics && typeof step.duration_ms === "number" ? (
+                      <span className="font-mono text-[11px] tabular-nums text-slate-500">
+                        {formatDurationMs(step.duration_ms)}
+                      </span>
+                    ) : null}
+                    <StatusBadge variant={agentStatusVariant(step.status)}>{agentStatusLabel(step.status)}</StatusBadge>
+                  </div>
+                </div>
+                {barWidth > 0 ? (
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                    <div className="h-full rounded-full bg-brand-500/80" style={{ width: `${barWidth}%` }} />
+                  </div>
+                ) : null}
+                {showAdminMetrics && hasArgs ? (
+                  <details className="mt-1 text-xs text-slate-600">
+                    <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-slate-700">参数摘要（已脱敏）</summary>
+                    <pre className="mt-1 overflow-x-auto rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700">{JSON.stringify(step.arguments, null, 2)}</pre>
+                  </details>
+                ) : null}
+                {step.error ? <p className="mt-1 text-xs text-red-700">{agentErrorMessage(step.error)}</p> : null}
+              </li>
+            );
+          })}
         </ol>
       </section>
       {pending ? <section className="border-l-2 border-amber-500 bg-amber-50 px-3 py-3"><h3 className="text-sm font-semibold text-amber-950">{demoAwaitingAdmin ? "模拟操作等待审批" : run.simulated ? "批准模拟操作" : pending.self_approval ? "自审确认" : "批准待执行操作"}</h3><p className="mt-1 text-sm leading-6 text-amber-900">{demoAwaitingAdmin ? "已提交平台管理员审批，请等待处理。" : run.simulated ? "请核对本次操作后再决定是否执行。" : pending.self_approval ? "你是该知识库的唯一所有者，将自行确认本次写操作。" : "请由另一有权者核对本次操作后再决定是否执行。"}</p>{pendingStep ? <PendingStepDetail step={pendingStep} /> : <p role="alert" className="mt-2 text-sm text-red-700">无法定位本次审批对应的执行步骤，请刷新后再核对；在看到待执行内容之前不能批准。</p>}{approvalError ? <p role="alert" className="mt-2 text-sm text-red-700">{approvalError}</p> : null}{canApprove ? <div className="mt-3 flex gap-2"><button type="button" disabled={Boolean(actingApproval) || !pendingStep} onClick={() => void decide(pending.id, "approved")} className="min-h-9 rounded-lg bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">批准</button><button type="button" disabled={Boolean(actingApproval)} onClick={() => void decide(pending.id, "rejected")} className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50">拒绝</button></div> : demoAwaitingAdmin ? null : <p className="mt-2 text-sm text-amber-900">当前账号不能处理该审批。</p>}</section> : null}
@@ -210,11 +269,55 @@ function AgentDetail({ runId, token, onUpdated }: { runId: string; token: string
   );
 }
 
+function TraceDetail({ message, token }: { message: Message; token: string }) {
+  const traceQuery = useQuery({
+    queryKey: ["message-trace", message.id],
+    queryFn: ({ signal }) => getMessageTrace(token, message.id, signal),
+    enabled: Boolean(token && message.id),
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  if (traceQuery.isLoading) {
+    return (
+      <div className="space-y-3 p-4" aria-label="正在加载执行链路">
+        <div className="skeleton h-14 w-full rounded-lg" />
+        <div className="skeleton h-28 w-full rounded-lg" />
+      </div>
+    );
+  }
+  if (traceQuery.isError) {
+    const missing = traceQuery.error instanceof ApiError && traceQuery.error.status === 404;
+    return (
+      <div className="space-y-2 p-4 text-sm text-slate-600">
+        <p>{missing ? "此回答没有可查看的执行记录（可能早于该功能上线或已过期）。" : "执行链路加载失败，请稍后重试。"}</p>
+      </div>
+    );
+  }
+  const trace = traceQuery.data?.trace;
+  if (!trace) {
+    return <p className="p-4 text-sm text-slate-600">此回答暂无结构化执行记录。</p>;
+  }
+  return (
+    <div className="p-4">
+      <TraceWaterfall
+        trace={trace}
+        fallbackLatencyMs={message.latency_ms}
+        tokenIn={message.token_in}
+        tokenOut={message.token_out}
+        costUsd={message.cost}
+      />
+    </div>
+  );
+}
+
 export function WorkbenchInspector({
   citation,
   citations = [],
   onSelectCitation,
   runId,
+  traceMessage = null,
+  showAdminTrace = false,
   open = true,
   activeTab,
   onTabChange,
@@ -226,6 +329,8 @@ export function WorkbenchInspector({
   citations?: Citation[];
   onSelectCitation?: (citation: Citation) => void;
   runId: string | null;
+  traceMessage?: Message | null;
+  showAdminTrace?: boolean;
   open?: boolean;
   activeTab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
@@ -234,7 +339,8 @@ export function WorkbenchInspector({
   onRunUpdated: () => void;
 }) {
   const [desktop, setDesktop] = useState(false);
-  const hasContent = Boolean(citation || runId);
+  const canShowTrace = Boolean(showAdminTrace && traceMessage);
+  const hasContent = Boolean(citation || runId || canShowTrace);
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -279,14 +385,16 @@ export function WorkbenchInspector({
 
   if (!hasContent || !open) return null;
   const renderContent = (inDrawer: boolean) => {
-    // Drawer already renders a top title bar with a close button, so only show tabs when both exist.
-    const showTopBar = !inDrawer || Boolean(citation && runId);
+    const tabCount = [Boolean(citation), Boolean(runId), canShowTrace].filter(Boolean).length;
+    // Drawer already renders a top title bar with a close button, so only show tabs when multiple exist.
+    const showTopBar = !inDrawer || tabCount > 1;
     return (
       <>
         {showTopBar ? (
           <div className="flex min-h-12 items-center gap-1 border-b border-slate-200 px-3">
             {citation ? <button type="button" onClick={() => onTabChange("citation")} className={`min-h-10 border-b-2 px-2 text-sm font-medium ${activeTab === "citation" ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600"}`}>来源{citations.length > 1 ? `（${citations.length}）` : ""}</button> : null}
             {runId ? <button type="button" onClick={() => onTabChange("agent")} className={`min-h-10 border-b-2 px-2 text-sm font-medium ${activeTab === "agent" ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600"}`}>任务</button> : null}
+            {canShowTrace ? <button type="button" onClick={() => onTabChange("trace")} className={`min-h-10 border-b-2 px-2 text-sm font-medium ${activeTab === "trace" ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600"}`}>执行链路</button> : null}
             {!inDrawer ? <IconButton label="关闭详情" icon="close" onClick={onClose} className="ml-auto" /> : null}
           </div>
         ) : null}
@@ -343,11 +451,17 @@ export function WorkbenchInspector({
         ) : null}
         {activeTab === "citation" && citation ? <CitationDetail citation={citation} token={token} /> : null}
         {activeTab === "agent" && runId ? <AgentDetail runId={runId} token={token} onUpdated={onRunUpdated} /> : null}
+        {activeTab === "trace" && canShowTrace && traceMessage ? <TraceDetail message={traceMessage} token={token} /> : null}
       </>
     );
   };
+  const drawerTitle = activeTab === "citation"
+    ? (citations.length > 1 ? `来源详情（${citations.length}）` : "来源详情")
+    : activeTab === "trace"
+      ? "执行链路"
+      : "任务详情";
   return <>
     <aside aria-label="详情" className="hidden w-[320px] shrink-0 overflow-y-auto border-l border-slate-200 bg-white lg:block xl:w-[380px]">{renderContent(false)}</aside>
-    {!desktop ? <Drawer open={open} title={activeTab === "citation" ? (citations.length > 1 ? `来源详情（${citations.length}）` : "来源详情") : "任务详情"} onClose={onClose} className="max-w-none">{renderContent(true)}</Drawer> : null}
+    {!desktop ? <Drawer open={open} title={drawerTitle} onClose={onClose} className="max-w-none">{renderContent(true)}</Drawer> : null}
   </>;
 }
