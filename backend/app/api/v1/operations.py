@@ -22,6 +22,7 @@ from app.services.external_write_service import (
 )
 from app.services.ticket_service import get_ticket_adapter
 from app.services.observability_service import (
+    TrafficScope,
     get_observability_summary,
     get_observability_trace_detail,
     list_observability_traces,
@@ -133,16 +134,20 @@ async def reconcile_external_write_operation(
 async def observability_summary(
     hours: int = Query(default=24, ge=1, le=720),
     workspace_id: uuid.UUID | None = None,
+    traffic_scope: TrafficScope = "all",
     user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    return await get_observability_summary(db, hours=hours, workspace_id=workspace_id)
+    return await get_observability_summary(
+        db, hours=hours, workspace_id=workspace_id, traffic_scope=traffic_scope
+    )
 
 
 @router.get("/observability/traces")
 async def observability_traces(
     hours: int = Query(default=24, ge=1, le=720),
     workspace_id: uuid.UUID | None = None,
+    traffic_scope: TrafficScope = "all",
     kind: Literal["all", "chat", "agent"] = "all",
     min_latency_ms: int | None = Query(default=None, ge=0),
     status_filter: str | None = Query(default=None, alias="status"),
@@ -157,6 +162,7 @@ async def observability_traces(
         db,
         hours=hours,
         workspace_id=workspace_id,
+        traffic_scope=traffic_scope,
         kind=kind,
         min_latency_ms=min_latency_ms,
         status_filter=status_filter,

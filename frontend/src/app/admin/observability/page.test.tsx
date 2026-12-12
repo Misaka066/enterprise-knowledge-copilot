@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AdminObservabilityPage from "./page";
 import {
@@ -45,6 +45,7 @@ describe("AdminObservabilityPage", () => {
       window_hours: 24,
       overview: {
         total_requests: 42,
+        demo_requests: 3,
         chat_turns: 35,
         agent_runs: 7,
         failed_count: 2,
@@ -82,11 +83,12 @@ describe("AdminObservabilityPage", () => {
       ],
     });
     vi.mocked(listObservabilityTraces).mockResolvedValue({
-      total: 1,
+      total: 42,
       items: [
         {
           id: "msg-1",
           kind: "chat",
+          is_demo: true,
           created_at: "2026-10-01T10:00:00Z",
           workspace_id: "ws-1",
           workspace_name: "默认工作区",
@@ -108,6 +110,7 @@ describe("AdminObservabilityPage", () => {
     });
     vi.mocked(getObservabilityTraceDetail).mockResolvedValue({
       kind: "chat",
+      is_demo: true,
       id: "msg-1",
       conversation_id: "conv-1",
       created_at: "2026-10-01T10:00:00Z",
@@ -149,22 +152,51 @@ describe("AdminObservabilityPage", () => {
     });
   });
 
-  it("blocks non-admin and demo users without calling admin endpoints", () => {
-    session.user = { id: "u-2", role: "user", is_demo: false };
+  it.each([
+    { role: "user", is_demo: false },
+    { role: "admin", is_demo: true },
+  ])("blocks unauthorized users without calling admin endpoints ($role, demo=$is_demo)", (user) => {
+    session.user = { id: "u-2", ...user };
     renderPage();
     expect(screen.getByText("需要平台管理员权限")).toBeInTheDocument();
     expect(getObservabilitySummary).not.toHaveBeenCalled();
     expect(listObservabilityTraces).not.toHaveBeenCalled();
   });
 
+  it("updates both queries and resets pagination when the traffic scope changes", async () => {
+    renderPage();
+    const scope = screen.getByRole("combobox", { name: "流量范围" });
+    expect(scope).toHaveDisplayValue("全部流量");
+    const expectScope = (trafficScope: string, offset: number) => {
+      expect(getObservabilitySummary).toHaveBeenLastCalledWith(
+        "test-token", expect.objectContaining({ trafficScope }), expect.any(AbortSignal),
+      );
+      expect(listObservabilityTraces).toHaveBeenLastCalledWith(
+        "test-token", expect.objectContaining({ trafficScope, offset }), expect.any(AbortSignal),
+      );
+    };
+    expectScope("all", 0);
+    fireEvent.click(await screen.findByRole("button", { name: "下一页" }));
+    await waitFor(() => expectScope("all", 20));
+    fireEvent.change(scope, { target: { value: "demo" } });
+    expect(scope).toHaveDisplayValue("仅临时演示");
+    await waitFor(() => expectScope("demo", 0));
+    fireEvent.change(scope, { target: { value: "standard" } });
+    expect(scope).toHaveDisplayValue("仅正式账号");
+    await waitFor(() => expectScope("standard", 0));
+  });
+
   it("renders summary KPIs, circuit breaker alert, trace list, and opens detail drawer", async () => {
     renderPage();
     expect(await screen.findByText("42")).toBeInTheDocument();
+    expect(screen.getByText(/含临时演示 3/)).toBeInTheDocument();
     expect(screen.getByText(/检测到 1 条供应商路由处于熔断或半开状态/)).toBeInTheDocument();
     expect(screen.getByText("VPN 连接失败怎么排查")).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText("演示")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "查看链路" }));
     await waitFor(() => expect(getObservabilityTraceDetail).toHaveBeenCalledWith("test-token", "chat", "msg-1", expect.any(AbortSignal)));
     expect(await screen.findByText("问答执行链路瀑布图")).toBeInTheDocument();
+    expect(await within(screen.getByRole("dialog")).findByText("演示")).toBeInTheDocument();
   });
 });

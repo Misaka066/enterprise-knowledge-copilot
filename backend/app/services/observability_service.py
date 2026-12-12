@@ -6,9 +6,9 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
-from sqlalchemy import desc, select
+from sqlalchemy import ColumnElement, and_, desc, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ingestion.redaction import redact_text_value
@@ -18,6 +18,43 @@ from app.models.knowledge_base import KnowledgeBase
 from app.models.user import User
 from app.models.workspace import Workspace
 from app.providers.resilience import provider_runtime_health
+
+
+TrafficScope = Literal["all", "standard", "demo"]
+
+_CHAT_IS_DEMO = Conversation.demo_session_id.is_not(None)
+_AGENT_IS_DEMO = or_(AgentRun.demo_session_id.is_not(None), AgentRun.execution_mode == "simulated")
+
+
+def _chat_traffic(scope: TrafficScope) -> ColumnElement[bool]:
+    if scope == "standard":
+        return Conversation.demo_session_id.is_(None)
+    return _CHAT_IS_DEMO if scope == "demo" else true()
+
+
+def _agent_traffic(scope: TrafficScope) -> ColumnElement[bool]:
+    if scope == "standard":
+        return and_(AgentRun.demo_session_id.is_(None), AgentRun.execution_mode == "normal")
+    return _AGENT_IS_DEMO if scope == "demo" else true()
+
+
+def _is_demo_run(run: AgentRun) -> bool:
+    return run.demo_session_id is not None or run.execution_mode == "simulated"
+
+
+def _strip_demo_session(value: Any, session_id: str | None) -> Any:
+    """Omit session metadata and mask tokens echoed in trace or tool payloads."""
+    if isinstance(value, dict):
+        return {
+            key: _strip_demo_session(item, session_id)
+            for key, item in value.items()
+            if key != "demo_session_id"
+        }
+    if isinstance(value, list):
+        return [_strip_demo_session(item, session_id) for item in value]
+    if isinstance(value, str) and session_id:
+        return value.replace(session_id, "[REDACTED]")
+    return value
 
 
 STAGE_LABELS: dict[str, str] = {
@@ -103,11 +140,12 @@ async def get_observability_summary(
     *,
     hours: int = 24,
     workspace_id: uuid.UUID | None = None,
+    traffic_scope: TrafficScope = "all",
 ) -> dict[str, Any]:
     cutoff = _naive_or_aware_cutoff(hours)
     cutoff_naive = cutoff.replace(tzinfo=None)
 
-    # 1. Chat assistant messages + traces within the complete window (excluding demo sessions).
+    # 1. Chat assistant messages + traces within the complete window.
     # Project only lightweight metric columns to keep full-window aggregation memory-efficient.
     msg_stmt = (
         select(
@@ -116,13 +154,14 @@ async def get_observability_summary(
             Message.verification_status,
             Message.verification_reason,
             MessageTrace.trace,
+            _CHAT_IS_DEMO,
         )
         .join(Conversation, Conversation.id == Message.conversation_id)
         .outerjoin(MessageTrace, MessageTrace.message_id == Message.id)
         .where(
             Message.role == "assistant",
             Message.message_kind == "chat",
-            Conversation.demo_session_id.is_(None),
+            _chat_traffic(traffic_scope),
             Message.created_at >= cutoff_naive,
         )
         .order_by(desc(Message.created_at))
@@ -131,7 +170,7 @@ async def get_observability_summary(
         msg_stmt = msg_stmt.where(Conversation.workspace_id == workspace_id)
     msg_rows = (await db.execute(msg_stmt)).all()
 
-    # 2. Agent runs + steps within the complete window (excluding demo sessions).
+    # 2. Agent runs + steps within the complete window.
     run_stmt = (
         select(
             AgentRun.id,
@@ -139,10 +178,10 @@ async def get_observability_summary(
             AgentRun.result,
             AgentRun.created_at,
             AgentRun.updated_at,
+            _AGENT_IS_DEMO,
         )
         .where(
-            AgentRun.demo_session_id.is_(None),
-            AgentRun.execution_mode == "normal",
+            _agent_traffic(traffic_scope),
             AgentRun.created_at >= cutoff_naive,
         )
         .order_by(desc(AgentRun.created_at))
@@ -178,13 +217,15 @@ async def get_observability_summary(
     tool_stats: dict[str, dict[str, Any]] = {}
 
     chat_total = len(msg_rows)
+    demo_requests = 0
     chat_failed = 0
     chat_degraded = 0
     total_failovers = 0
     failover_turns = 0
     total_cost = 0.0
 
-    for latency_raw, cost_raw, ver_status, ver_reason, trace_data in msg_rows:
+    for latency_raw, cost_raw, ver_status, ver_reason, trace_data, is_demo in msg_rows:
+        demo_requests += int(is_demo)
         st = _message_status_fields(ver_status, ver_reason)
         if st == "failed":
             chat_failed += 1
@@ -245,7 +286,8 @@ async def get_observability_summary(
 
     agent_total = len(run_rows)
     agent_failed = 0
-    for run_id_val, run_status, run_result, run_created, run_updated in run_rows:
+    for run_id_val, run_status, run_result, run_created, run_updated, is_demo in run_rows:
+        demo_requests += int(is_demo)
         if run_status in {"failed", "denied"}:
             agent_failed += 1
         r_steps = steps_by_run.get(run_id_val, [])
@@ -329,6 +371,7 @@ async def get_observability_summary(
         "window_hours": hours,
         "overview": {
             "total_requests": total_requests,
+            "demo_requests": demo_requests,
             "chat_turns": chat_total,
             "agent_runs": agent_total,
             "failed_count": chat_failed + agent_failed,
@@ -354,6 +397,7 @@ async def list_observability_traces(
     *,
     hours: int = 24,
     workspace_id: uuid.UUID | None = None,
+    traffic_scope: TrafficScope = "all",
     kind: str = "all",
     min_latency_ms: int | None = None,
     status_filter: str | None = None,
@@ -378,6 +422,7 @@ async def list_observability_traces(
                 Message.verification_status,
                 Message.verification_reason,
                 Conversation.title,
+                Conversation.demo_session_id,
                 Conversation.workspace_id,
                 Workspace.name,
                 User.email,
@@ -390,7 +435,7 @@ async def list_observability_traces(
             .where(
                 Message.role == "assistant",
                 Message.message_kind == "chat",
-                Conversation.demo_session_id.is_(None),
+                _chat_traffic(traffic_scope),
                 Message.created_at >= cutoff_naive,
             )
             .order_by(desc(Message.created_at))
@@ -408,6 +453,7 @@ async def list_observability_traces(
             msg_ver_status,
             msg_ver_reason,
             conv_title,
+            session_id,
             ws_id,
             ws_name,
             user_email,
@@ -423,6 +469,7 @@ async def list_observability_traces(
                 question_preview = str(q_obj["planned"])
             elif conv_title:
                 question_preview = redact_text_value(conv_title)[0]
+            question_preview = _strip_demo_session(question_preview, session_id)
             stages = trace.get("stages") if isinstance(trace.get("stages"), list) else []
             invocations = trace.get("invocations") if isinstance(trace.get("invocations"), list) else []
             models_used = list(
@@ -444,6 +491,7 @@ async def list_observability_traces(
                 {
                     "id": str(msg_id),
                     "kind": "chat",
+                    "is_demo": session_id is not None,
                     "created_at": _as_utc(msg_created_at).isoformat(),
                     "workspace_id": str(ws_id) if ws_id else None,
                     "workspace_name": ws_name or "",
@@ -470,8 +518,7 @@ async def list_observability_traces(
             .outerjoin(KnowledgeBase, KnowledgeBase.id == AgentRun.knowledge_base_id)
             .outerjoin(User, User.id == AgentRun.user_id)
             .where(
-                AgentRun.demo_session_id.is_(None),
-                AgentRun.execution_mode == "normal",
+                _agent_traffic(traffic_scope),
                 AgentRun.created_at >= cutoff_naive,
             )
             .order_by(desc(AgentRun.created_at))
@@ -503,7 +550,7 @@ async def list_observability_traces(
             r_steps = steps_by_run.get(run.id, [])
             latency_ms = _run_duration_ms(run, r_steps)
             st = "failed" if run.status in {"failed", "denied"} else ("degraded" if run.status in {"cancelled", "awaiting_approval"} else "completed")
-            summary = redact_text_value((run.input or "").strip())[0][:160]
+            summary = _strip_demo_session(redact_text_value((run.input or "").strip())[0], run.demo_session_id)[:160]
             tool_names = [s.tool_name for s in r_steps]
             if min_latency_ms is not None and latency_ms < min_latency_ms:
                 continue
@@ -515,6 +562,7 @@ async def list_observability_traces(
                 {
                     "id": str(run.id),
                     "kind": "agent",
+                    "is_demo": _is_demo_run(run),
                     "created_at": _as_utc(run.created_at).isoformat(),
                     "workspace_id": str(run.workspace_id),
                     "workspace_name": ws_name or "",
@@ -555,8 +603,10 @@ async def get_observability_trace_detail(
         trace_row = await db.scalar(select(MessageTrace).where(MessageTrace.message_id == item_id))
         conv = await db.get(Conversation, msg.conversation_id)
         user = await db.get(User, conv.user_id) if conv else None
+        session_id = conv.demo_session_id if conv else None
         return {
             "kind": "chat",
+            "is_demo": session_id is not None,
             "id": str(msg.id),
             "conversation_id": str(msg.conversation_id),
             "created_at": _as_utc(msg.created_at).isoformat(),
@@ -568,7 +618,7 @@ async def get_observability_trace_detail(
             "cost_usd": float(msg.cost) if msg.cost is not None else None,
             "verification_status": msg.verification_status,
             "verification_reason": msg.verification_reason,
-            "trace": trace_row.trace if trace_row else None,
+            "trace": _strip_demo_session(trace_row.trace, session_id) if trace_row else None,
         }
     if kind == "agent":
         run = await db.get(AgentRun, item_id)
@@ -580,13 +630,14 @@ async def get_observability_trace_detail(
         ))
         return {
             "kind": "agent",
+            "is_demo": _is_demo_run(run),
             "id": str(run.id),
             "trace_id": run.trace_id,
             "created_at": _as_utc(run.created_at).isoformat(),
             "user_email": user.email if user else "",
             "status": run.status,
-            "input": redact_text_value(run.input or "")[0],
-            "error": run.error,
+            "input": _strip_demo_session(redact_text_value(run.input or "")[0], run.demo_session_id),
+            "error": _strip_demo_session(run.error, run.demo_session_id),
             "total_duration_ms": _run_duration_ms(run, steps),
             "steps": [
                 {
@@ -595,8 +646,8 @@ async def get_observability_trace_detail(
                     "tool_name": step.tool_name,
                     "status": step.status,
                     "duration_ms": _step_duration_ms(step),
-                    "arguments": step.arguments or {},
-                    "error": step.error,
+                    "arguments": _strip_demo_session(step.arguments or {}, run.demo_session_id),
+                    "error": _strip_demo_session(step.error, run.demo_session_id),
                 }
                 for step in steps
             ],

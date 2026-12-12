@@ -19,6 +19,7 @@ import {
   getObservabilityTraceDetail,
   listObservabilityTraces,
   type ObservabilityTraceItem,
+  type TrafficScope,
 } from "@/lib/api/domains/observability";
 
 const WINDOW_OPTIONS = [
@@ -35,6 +36,7 @@ const SLOW_OPTIONS: Array<{ label: string; value: number | null }> = [
 ];
 
 const TRACE_PAGE_SIZE = 20;
+const HEADER_SELECT_CLASS = "h-8 rounded-lg border border-slate-200 bg-white px-2.5 py-0 text-xs font-medium leading-8 text-slate-800";
 
 function traceStatusLabel(status: string): string {
   switch (status) {
@@ -108,6 +110,7 @@ export default function AdminObservabilityPage() {
 
   const [hours, setHours] = useState(24);
   const [workspaceId, setWorkspaceId] = useState("");
+  const [trafficScope, setTrafficScope] = useState<TrafficScope>("all");
   const [kind, setKind] = useState<"all" | "chat" | "agent">("all");
   const [minLatencyMs, setMinLatencyMs] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -119,9 +122,9 @@ export default function AdminObservabilityPage() {
   const enabled = session.status === "authenticated" && Boolean(token) && isAdmin;
 
   const summaryQuery = useQuery({
-    queryKey: ["admin-observability-summary", hours, workspaceId],
+    queryKey: ["admin-observability-summary", hours, workspaceId, trafficScope],
     queryFn: ({ signal }) =>
-      getObservabilitySummary(token, { hours, workspaceId: workspaceId || undefined }, signal),
+      getObservabilitySummary(token, { hours, workspaceId: workspaceId || undefined, trafficScope }, signal),
     enabled,
     retry: false,
   });
@@ -131,6 +134,7 @@ export default function AdminObservabilityPage() {
       "admin-observability-traces",
       hours,
       workspaceId,
+      trafficScope,
       kind,
       minLatencyMs,
       statusFilter,
@@ -144,6 +148,7 @@ export default function AdminObservabilityPage() {
         {
           hours,
           workspaceId: workspaceId || undefined,
+          trafficScope,
           kind,
           minLatencyMs,
           status: statusFilter,
@@ -221,12 +226,14 @@ export default function AdminObservabilityPage() {
   }
 
   const overview = summary?.overview;
+  const demoRequests = overview?.demo_requests ?? 0;
   const issuePercent = overview ? `${(overview.issue_rate * 100).toFixed(1)}%` : "—";
   const openCircuits = summary?.provider_routes.filter((r) => r.circuit.state !== "closed").length ?? 0;
 
   return (
     <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
       <PageHeader
+        className="sm:max-lg:flex-col"
         title="运维观测"
         description="全链路排查问答与 Agent 会话耗时、阶段瓶颈、工具调用健康度、模型延迟与备选切换。"
         actions={
@@ -258,12 +265,25 @@ export default function AdminObservabilityPage() {
                 setWorkspaceId(event.target.value);
                 setOffset(0);
               }}
-              className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 py-0 text-xs font-medium leading-8 text-slate-800"
+              className={HEADER_SELECT_CLASS}
             >
               <option value="">全部工作区</option>
               {session.workspaces.map((ws) => (
                 <option key={ws.id} value={ws.id}>{ws.name}</option>
               ))}
+            </select>
+            <select
+              aria-label="流量范围"
+              value={trafficScope}
+              onChange={(event) => {
+                setTrafficScope(event.target.value as TrafficScope);
+                setOffset(0);
+              }}
+              className={HEADER_SELECT_CLASS}
+            >
+              <option value="all">全部流量</option>
+              <option value="standard">仅正式账号</option>
+              <option value="demo">仅临时演示</option>
             </select>
             <Button
               type="button"
@@ -303,6 +323,7 @@ export default function AdminObservabilityPage() {
           </p>
           <p className="mt-1 text-xs text-slate-500">
             问答 {overview?.chat_turns ?? 0} · Agent {overview?.agent_runs ?? 0}
+            {demoRequests > 0 ? <span className="whitespace-nowrap"> · 含临时演示 {demoRequests}</span> : null}
           </p>
         </button>
 
@@ -649,6 +670,7 @@ export default function AdminObservabilityPage() {
                       <StatusBadge variant={item.kind === "agent" ? "info" : "neutral"}>
                         {item.kind === "agent" ? "Agent" : "问答"}
                       </StatusBadge>
+                      {item.is_demo ? <StatusBadge className="ml-1.5" variant="brand" dot={false}>演示</StatusBadge> : null}
                     </td>
                     <td className="max-w-[260px] px-3 py-2.5">
                       <p className="truncate font-medium text-slate-900" title={item.summary}>
@@ -741,6 +763,7 @@ export default function AdminObservabilityPage() {
         onClose={() => setSelectedTrace(null)}
       >
         <div className="space-y-4 p-4">
+          {detailQuery.data?.is_demo ? <StatusBadge variant="brand" dot={false}>演示</StatusBadge> : null}
           {detailQuery.isLoading ? (
             <div className="space-y-3">
               <Skeleton className="h-16 w-full" />

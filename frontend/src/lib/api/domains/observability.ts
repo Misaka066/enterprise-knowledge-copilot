@@ -17,10 +17,13 @@ export type ProviderRouteHealth = {
   };
 };
 
+export type TrafficScope = "all" | "standard" | "demo";
+
 export type ObservabilitySummary = {
   window_hours: number;
   overview: {
     total_requests: number;
+    demo_requests?: number;
     chat_turns: number;
     agent_runs: number;
     failed_count: number;
@@ -67,6 +70,7 @@ export type ObservabilitySummary = {
 export type ObservabilityTraceItem = {
   id: string;
   kind: "chat" | "agent";
+  is_demo?: boolean;
   created_at: string;
   workspace_id: string | null;
   workspace_name: string;
@@ -95,6 +99,7 @@ export type ObservabilityTraceList = {
 export type ObservabilityTraceDetail =
   | {
       kind: "chat";
+      is_demo?: boolean;
       id: string;
       conversation_id: string;
       created_at: string;
@@ -110,6 +115,7 @@ export type ObservabilityTraceDetail =
     }
   | {
       kind: "agent";
+      is_demo?: boolean;
       id: string;
       trace_id: string;
       created_at: string;
@@ -131,12 +137,13 @@ export type ObservabilityTraceDetail =
 
 export function getObservabilitySummary(
   token: string,
-  params: { hours?: number; workspaceId?: string },
+  params: { hours?: number; workspaceId?: string; trafficScope?: TrafficScope },
   signal?: AbortSignal,
 ) {
   const query = new URLSearchParams();
   if (params.hours) query.set("hours", String(params.hours));
   if (params.workspaceId) query.set("workspace_id", params.workspaceId);
+  if (params.trafficScope) query.set("traffic_scope", params.trafficScope);
   return apiGet<ObservabilitySummary>(`/admin/observability/summary?${query.toString()}`, token, signal);
 }
 
@@ -145,6 +152,7 @@ export function listObservabilityTraces(
   params: {
     hours?: number;
     workspaceId?: string;
+    trafficScope?: TrafficScope;
     kind?: "all" | "chat" | "agent";
     minLatencyMs?: number | null;
     status?: string;
@@ -158,6 +166,7 @@ export function listObservabilityTraces(
   const query = new URLSearchParams();
   if (params.hours) query.set("hours", String(params.hours));
   if (params.workspaceId) query.set("workspace_id", params.workspaceId);
+  if (params.trafficScope) query.set("traffic_scope", params.trafficScope);
   if (params.kind && params.kind !== "all") query.set("kind", params.kind);
   if (params.minLatencyMs != null && params.minLatencyMs > 0) {
     query.set("min_latency_ms", String(params.minLatencyMs));

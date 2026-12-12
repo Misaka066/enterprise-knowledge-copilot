@@ -3,21 +3,32 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+from sqlalchemy.schema import CreateTable
 
 from app.api.v1.agent_runs import _out_for_context as agent_run_out_for_context
 from app.api.v1.chat import _sanitize_sse_event, get_conversation, get_message_trace
+from app.api.v1.operations import router as operations_router
 from app.schemas.agent import AgentRunOut
-from app.deps import AuthContext
+from app.db import get_db
+from app.deps import AuthContext, get_current_user
 from app.evaluation.runtime import resolve_variant
 from app.models.agent import AgentRun, AgentStep
 from app.models.conversation import Conversation, Message, MessageTrace
+from app.models.knowledge_base import KnowledgeBase
+from app.models.user import User
+from app.models.workspace import Workspace
 from app.observability.execution_meter import ExecutionMeter
 from app.rag.turn_trace import build_turn_trace
 from app.rag.verifier import VerificationResult
@@ -344,6 +355,116 @@ class AdminOnlyLatencyAndTraceRbacTest(unittest.IsolatedAsyncioTestCase):
         admin_event = _sanitize_sse_event(done_event, include_admin_metrics=True)
         self.assertEqual(1400, admin_event["execution"]["latency_ms"])
         self.assertEqual(1, len(admin_event["execution"]["failover_events"]))
+
+
+@compiles(JSONB, "sqlite")
+def _sqlite_jsonb(type_, compiler, **kwargs):
+    return "JSON"
+
+
+class ObservabilityTrafficTest(unittest.TestCase):
+    def setUp(self):
+        engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+        self.addCleanup(engine.dispose)
+        with engine.begin() as conn:
+            for model in (User, Workspace, KnowledgeBase, Conversation, Message, MessageTrace, AgentRun, AgentStep):
+                ddl = str(CreateTable(model.__table__).compile(engine)).replace("::jsonb", "")
+                conn.exec_driver_sql(ddl)
+        session = Session(engine)
+        self.addCleanup(session.close)
+        db = SimpleNamespace(**{
+            name: AsyncMock(side_effect=getattr(session, name))
+            for name in ("execute", "get", "scalar", "scalars")
+        })
+        self.user = _auth_ctx("admin").user
+        app = FastAPI()
+        app.include_router(operations_router)
+        app.dependency_overrides[get_db] = lambda: db
+        app.dependency_overrides[get_current_user] = lambda: self.user
+        self.client = TestClient(app)
+        self.addCleanup(self.client.close)
+        health = patch("app.services.observability_service.provider_runtime_health", return_value={})
+        health.start()
+        self.addCleanup(health.stop)
+
+        self.sid = str(uuid.uuid4())
+        self.workspace_id = uuid.uuid4()
+        now = datetime.now(timezone.utc)
+        user_id = uuid.uuid4()
+        self.expected = {}
+        for sid, cost in ((None, 0.01), (self.sid, 0.04)):
+            conv = Conversation(id=uuid.uuid4(), workspace_id=self.workspace_id, user_id=user_id,
+                                demo_session_id=sid, title="联系 alice@example.com")
+            msg = Message(id=uuid.uuid4(), conversation_id=conv.id, role="assistant", content="答案",
+                          cost=cost, latency_ms=800 if sid else 200)
+            session.add_all([conv, msg])
+            self.expected[str(msg.id)] = ("chat", sid is not None)
+            if sid:
+                session.add(MessageTrace(message_id=msg.id, expires_at=now + timedelta(hours=1),
+                                         trace={"question": {"planned": "查询 VPN"}, "demo_session_id": sid}))
+                session.add(Message(conversation_id=conv.id, role="assistant", content="旧答案",
+                                    created_at=now - timedelta(days=2)))
+
+        for sid, mode in ((None, "normal"), (self.sid, "normal"), (None, "simulated"), (self.sid, "simulated")):
+            run = AgentRun(id=uuid.uuid4(), user_id=user_id, workspace_id=self.workspace_id,
+                           knowledge_base_id=uuid.uuid4(), demo_session_id=sid, execution_mode=mode,
+                           input=f"查询 alice@example.com {sid or ''}", trace_id=str(uuid.uuid4()),
+                           status="completed", result={"_timing": {"total_duration_ms": 500}})
+            session.add(run)
+            self.expected[str(run.id)] = ("agent", sid is not None or mode == "simulated")
+            if sid:
+                session.add(AgentStep(agent_run_id=run.id, sequence=1, tool_name="get_ticket",
+                                      arguments={"nested": [{"demo_session_id": sid, "key": "IT-101"}]}))
+        session.add(AgentRun(user_id=user_id, workspace_id=uuid.uuid4(), knowledge_base_id=uuid.uuid4(),
+                             demo_session_id=self.sid, input="其他工作区", trace_id=str(uuid.uuid4())))
+        session.commit()
+
+    def _get(self, path, **params):
+        response = self.client.get(f"/admin/observability/{path}", params=params)
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertNotIn("demo_session_id", response.text)
+        self.assertNotIn(self.sid, response.text)
+        self.assertNotIn("alice@example.com", response.text)
+        return response.json()
+
+    def test_scope_filters_summary_and_traces_before_pagination(self):
+        for scope, demo, cost in ((None, None, 0.05), ("all", None, 0.05),
+                                  ("standard", False, 0.01), ("demo", True, 0.04)):
+            with self.subTest(scope=scope):
+                params = {"workspace_id": self.workspace_id}
+                if scope:
+                    params["traffic_scope"] = scope
+                expected = {k: v for k, v in self.expected.items() if demo is None or v[1] == demo}
+                overview = self._get("summary", **params)["overview"]
+                self.assertEqual(len(expected), overview["total_requests"])
+                self.assertEqual(sum(flag for _, flag in expected.values()), overview["demo_requests"])
+                self.assertEqual(sum(kind == "chat" for kind, _ in expected.values()), overview["chat_turns"])
+                self.assertEqual(sum(kind == "agent" for kind, _ in expected.values()), overview["agent_runs"])
+                self.assertAlmostEqual(cost, overview["total_cost_usd"])
+                traces = self._get("traces", **params)
+                self.assertEqual(len(expected), traces["total"])
+                self.assertEqual(expected, {t["id"]: (t["kind"], t["is_demo"]) for t in traces["items"]})
+                page = self._get("traces", limit=1, offset=1, **params)
+                self.assertEqual(len(expected), page["total"])
+                self.assertIn(page["items"][0]["id"], expected)
+
+    def test_detail_flags_and_redaction(self):
+        for item_id, (kind, demo) in self.expected.items():
+            detail = self._get(f"traces/{kind}/{item_id}")
+            self.assertIs(demo, detail["is_demo"])
+            if kind == "chat" and demo:
+                self.assertEqual("查询 VPN", detail["trace"]["question"]["planned"])
+                self.assertEqual(800, detail["latency_ms"])
+            if kind == "agent" and detail["steps"]:
+                self.assertEqual({"nested": [{"key": "IT-101"}]}, detail["steps"][0]["arguments"])
+
+    def test_invalid_scope_and_non_admin_access(self):
+        for path in ("summary", "traces"):
+            response = self.client.get(f"/admin/observability/{path}", params={"traffic_scope": "invalid"})
+            self.assertEqual(422, response.status_code)
+        for self.user in (_auth_ctx("user").user, _auth_ctx("admin", is_demo=True).user):
+            for path in ("summary", "traces", f"traces/chat/{next(iter(self.expected))}"):
+                self.assertEqual(403, self.client.get(f"/admin/observability/{path}").status_code)
 
 
 class ObservabilityHelpersTest(unittest.TestCase):
