@@ -294,13 +294,13 @@ describe("API domain adapters", () => {
       async () => new Response(JSON.stringify({ id: "case" }), { status: 200 }),
     );
 
-    await listFeedbackCases("token", "workspace", { status: "open", limit: 20 });
+    await listFeedbackCases("token", "workspace", { status: "open", limit: 51, offset: 50 });
     await updateFeedbackCase("token", "case", { category: "retrieval_miss", assignee_id: null });
     await transitionFeedbackCase("token", "case", { status: "resolved", user_visible_reply: "已补充资料" }, "transition-key");
     await runFeedbackCaseRegression("token", "case", "retrieval");
     await createFeedbackCaseEvalQuestion("token", "case", "kb-1");
 
-    expect(fetchMock.mock.calls[0][0]).toContain("/workspaces/workspace/feedback-cases?status=open&limit=20");
+    expect(fetchMock.mock.calls[0][0]).toContain("/workspaces/workspace/feedback-cases?status=open&limit=51&offset=50");
     const patchInit = fetchMock.mock.calls[1][1] as RequestInit;
     expect(patchInit.method).toBe("PATCH");
     expect(JSON.parse(String(patchInit.body))).toEqual({ category: "retrieval_miss", assignee_id: null });

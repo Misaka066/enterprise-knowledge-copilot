@@ -73,7 +73,7 @@ export function MessageTraceSummary({ token, caseId }: { token: string; caseId: 
         <div><dt className="text-slate-500">核验</dt><dd>{trace.verification.status} / {trace.verification.reason}{trace.verification.degraded_reason ? `（降级：${trace.verification.degraded_reason}）` : ""}</dd></div>
         <div><dt className="text-slate-500">断言</dt><dd>{claims.length} 条交付，{unsupported} 条未获支持，{trace.verification.removed_claim_sha256.length} 条被删去</dd></div>
         <div><dt className="text-slate-500">装入上下文</dt><dd>{trace.context.packed.length} 个片段{trace.context.dropped.length ? `；未装入 ${trace.context.dropped.length} 个（${counts(trace.context.dropped.map((item) => item.reason))}）` : ""}</dd></div>
-        <div><dt className="text-slate-500">模型调用</dt><dd>{trace.calls.model_calls ?? "-"}/{trace.calls.call_limit ?? "-"}（{Object.entries(trace.calls.by_purpose).map(([purpose, count]) => `${purpose} ${count}`).join("，") || "无"}），纠正 {trace.calls.corrections} 次</dd></div>
+        {trace.calls && <div><dt className="text-slate-500">模型调用</dt><dd>{trace.calls.model_calls ?? "-"}/{trace.calls.call_limit ?? "-"}（{Object.entries(trace.calls.by_purpose).map(([purpose, count]) => `${purpose} ${count}`).join("，") || "无"}），纠正 {trace.calls.corrections} 次</dd></div>}
       </dl>
       {trace.retrieval.map((round) => (
         <details key={round.round} className="text-xs text-slate-700">

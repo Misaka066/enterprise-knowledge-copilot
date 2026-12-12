@@ -208,8 +208,9 @@ class DocumentFixLinkTest(unittest.TestCase):
 
 class CloseGuardTest(unittest.IsolatedAsyncioTestCase):
     async def _resolve(self, case: FeedbackCase) -> None:
+        from tests.test_feedback_cases import _passed_evidence
         await transition_case(
-            _Session(), case, to_status="resolved", actor_id=uuid.uuid4(), idempotency_key=str(uuid.uuid4())
+            _passed_evidence(case), case, to_status="resolved", actor_id=uuid.uuid4(), idempotency_key=str(uuid.uuid4())
         )
 
     def _passed(self, document: uuid.UUID | None, *, run_against: uuid.UUID) -> FeedbackCase:
@@ -281,7 +282,7 @@ class FixContentChangedTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_linking_a_new_fix_clears_the_change_mark(self) -> None:
         case = _case(status="fixed", fix_changed_reason="superseded", fix_changed_at=datetime.now(timezone.utc))
-        db = _Session(execute_by_sql={"document_versions.id": (case.workspace_id, uuid.uuid4(), 4)})
+        db = _Session(execute_by_sql={"document_versions.id": (case.workspace_id, uuid.uuid4(), 4, case.knowledge_base_id, "active", "published")})
         updated = await update_case(db, case, actor_id=uuid.uuid4(), fields={"linked_document_version_id": uuid.uuid4()})
         self.assertIsNone(updated.fix_changed_reason)
         self.assertEqual(4, updated.linked_min_version_no)

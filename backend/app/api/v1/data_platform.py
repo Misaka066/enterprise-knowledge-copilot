@@ -71,7 +71,7 @@ async def assets(
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     governance_only: bool = False,
-    facet: Literal["all", "feedback", "eval", "candidate"] = "all",
+    facet: Literal["all", "feedback", "eval", "candidate", "publication", "non_applicable"] = "all",
     user: User = Depends(platform_user),
     db: AsyncSession = Depends(get_db),
 ):

@@ -74,6 +74,7 @@ RegressionMode = Literal["answer", "retrieval"]
 
 
 class FeedbackCaseCitationOut(BaseModel):
+    citation_index: int | None = None
     """Locator of a source the reported answer cited; never the source text."""
 
     document_id: uuid.UUID | None = None
@@ -120,6 +121,8 @@ class FeedbackCaseOut(BaseModel):
     fix_changed_at: datetime | None = None
     fix_changed_reason: str | None = None
     linked_eval_question_id: uuid.UUID | None
+    linked_eval_knowledge_base_id: uuid.UUID | None = None
+    linked_document_knowledge_base_id: uuid.UUID | None = None
     regression_status: str
     regression_detail: dict[str, Any] | None
     regression_at: datetime | None

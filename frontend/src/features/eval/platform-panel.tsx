@@ -35,6 +35,12 @@ const triggers: Record<string, string> = { knowledge: '知识变化', configurat
 const active = (task: EvaluationTask) => ['queued', 'running', 'cancel_requested'].includes(task.status);
 export function failureText(code: string): string {
   const known: Record<string, string> = {
+    experiment_requires_fixed_route: '最终验收需要固定路由，请关闭备用模型和精排切换。',
+    acceptance_requires_complete_dataset: '最终验收需要运行完整题集。',
+    scenario_generation_required: '多轮、混合和 Agent 场景需要启用生成与评分。',
+    acceptance_requires_full_labeled_dataset: '验收需要完整核心或回流题集并开启生成与评分。',
+    acceptance_requires_shared_budget_domain: '验收需要累计预算。',
+    development_acceptance_leakage: '验收样本与开发历史重复，请修订题集。',
     input_unavailable: '输入来源已删除或失效，请创建新的知识快照后重跑。',
     evaluation_budget_exceeded: '任务预算不足，请检查费用后创建新任务。',
     evaluation_domain_budget_exceeded: '累计预算额度不足，请调整预算或创建新的累计预算。',
@@ -50,7 +56,6 @@ export function failureText(code: string): string {
     snapshot_graphrag_unsupported: '当前知识快照暂不支持与 GraphRAG 同时启用，请关闭 GraphRAG 后重试。',
     embedding_identity_mismatch: 'Embedding 配置已变化，请重建索引并创建新快照。',
     embedding_identity_unverified: '旧快照缺少可验证的 Embedding 身份，请重建索引并创建新快照。',
-    experiment_requires_fixed_route: '最终验收实验要求单一固定路由，请先关闭工作区/平台备用切换或改用开发调优用途。',
     experiment_model_unavailable: '所选实验模型不在该连接的可用模型目录中，请先在「模型与连接」刷新目录。',
     experiment_price_not_approved: '所选实验模型缺少已批准的价格依据，请先在「模型与连接」批准价格。',
     experiment_rerank_disabled: '当前平台未启用精排服务，请先在变体参数中指定精排连接。',
@@ -116,7 +121,7 @@ function PlatformScope({ token, kbId, canManage, initialTab, initialSnapshotId }
               const quality: Record<string, string> = { passed: '质量通过', failed: '质量未通过', inconclusive: '质量证据不足', not_applicable: hasQuality ? '质量判定不适用' : notApplicableLabel(t), unknown: '质量待判定' };
               return <li key={t.id} className="space-y-3 p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 space-y-2"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{kinds[t.kind] ?? t.kind}</h3><StatusBadge status={t.status}>{labels[t.status] ?? t.status}</StatusBadge><StatusBadge variant={verdict === 'passed' ? 'success' : verdict === 'failed' ? 'error' : 'neutral'}>{quality[String(verdict)] ?? String(verdict)}</StatusBadge></div><p className="text-xs text-slate-500">{new Date(t.created_at).toLocaleString('zh-CN')} · {t.id.slice(0, 8)} · 已记录 {t.results.length} 题</p><p className="text-xs text-slate-600">已结算 ${displayValue(t.spent_cost_usd)} · 预留 ${displayValue(t.reserved_cost_usd)} · 上限 ${displayValue(t.max_cost_usd)}</p></div>
                 <div className="flex flex-wrap gap-1">{canManage && ['queued', 'running'].includes(t.status) && <Button variant="secondary" size="sm" disabled={busy} onClick={() => void act(() => cancelTask(token, t.id), '已请求取消，已完成结果与费用将保留。')}>取消任务</Button>}<Button variant="ghost" size="sm" disabled={busy} onClick={() => void act(async () => downloadJson(await getReport(token, t.id), `evaluation-${t.id}.json`))}>导出 JSON</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => void act(async () => downloadText(await getMarkdownReport(token, t.id), `evaluation-${t.id}.md`))}>导出 Markdown</Button>{canManage && !t.summary.reviewed_by && !active(t) && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void act(() => reviewTask(token, t.id), '报告已标记为已阅；逐题质量复核请前往工作台。')}>标记报告已阅</Button>}{!!t.summary.reviewed_by && <StatusBadge variant="neutral">报告已阅</StatusBadge>}</div>
-              </div>{t.error && <Alert variant="error">{failureText(t.error)}</Alert>}<details><summary className="cursor-pointer text-sm text-brand-700">指标与逐题结果</summary><TaskMetrics task={t}/></details></li>;
+              </div>{t.error && <Alert variant="error">{failureText(t.error)}{Array.isArray(t.summary?.conflicts) && ` 冲突题号 ${t.summary.conflicts.map(c => c.case_id).join('、')}`}</Alert>}<details><summary className="cursor-pointer text-sm text-brand-700">指标与逐题结果</summary><TaskMetrics task={t}/></details></li>;
             })}</ol>}
           </Card>
         </div>

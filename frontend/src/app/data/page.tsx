@@ -12,13 +12,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ListSkeleton } from "@/components/ui/skeleton";
 import { listKnowledgeBases } from "@/lib/api/domains/knowledge-bases";
-import { cancelJob, reindexDocument } from "@/lib/api/domains/documents";
+import { cancelJob, retryJob } from "@/lib/api/domains/documents";
 import {
   createSnapshot,
   getDataOverview,
   listAssets,
   listDataJobs,
   listSnapshots,
+  type AssetFacet,
   type DataAsset,
   type DataJob,
   type DataOverview,
@@ -29,6 +30,7 @@ import { applicabilityLabel, applicabilityLapsed } from "@/features/workbench/ev
 import type { KnowledgeBase } from "@/lib/api/types";
 
 const PAGE_SIZE = 30;
+const JOB_POLL_MS = 5000;
 const tabs = [
   { id: "assets", label: "知识资产" },
   { id: "governance", label: "治理待办" },
@@ -70,22 +72,24 @@ export default function DataPage() {
   const [assets, setAssets] = useState<DataAsset[]>([]);
   const [jobs, setJobs] = useState<DataJob[]>([]);
   const [snapshots, setSnapshots] = useState<KnowledgeSnapshot[]>([]);
-  const [overview, setOverview] = useState<DataOverview | null>(null);
-  const [assetFacet, setAssetFacet] = useState<"all" | "feedback" | "eval" | "candidate">("all");
+  const overviewKey = JSON.stringify([currentWorkspaceId, kb, session.user?.id]);
+  const [overviewResult, setOverview] = useState<{ key: string; data?: DataOverview; error?: boolean; time?: string } | null>(null);
+  const overviewState = overviewResult?.key === overviewKey ? overviewResult : null;
+  const overview = overviewState?.data;
+  const [assetFacet, setAssetFacet] = useState<AssetFacet>("all");
   const [name, setName] = useState("");
   const [snapshotDate, setSnapshotDate] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [pollTick, setPollTick] = useState(0);
+  const refreshOverview = useRef<(() => void) | null>(null);
 
   const generation = useRef(0);
   const overviewGen = useRef(0);
   const scope = `${currentWorkspaceId}:${kb}:${query}:${tab}:${page}:${assetFacet}`;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
-  const lastScopeRef = useRef("");
 
   const isAdmin = session.user?.role === "admin" && !session.user?.is_demo;
   const canSnapshot = isAdmin || kbs.find((k) => k.id === kb)?.current_user_permission === "owner";
@@ -131,30 +135,52 @@ export default function DataPage() {
     const c = new AbortController();
     const params = new URLSearchParams({ workspace_id: currentWorkspaceId });
     if (kb) params.set("knowledge_base_id", kb);
-    void getDataOverview(token, params.toString(), c.signal)
-      .then((data) => {
-        if (!c.signal.aborted && req === overviewGen.current) setOverview(data);
-      })
-      .catch(() => {
-        // Overview is supplementary; keep primary tables usable if overview fails.
-      });
-    return () => c.abort();
-  }, [token, currentWorkspaceId, kb, revision, pollTick, session.user?.is_demo]);
+    setOverview(old => old?.key === overviewKey ? old : null);
+    // Coalesce background refreshes instead of aborting a slow overview on every jobs poll.
+    let pending = false;
+    let queued = false;
+    const current = () => !c.signal.aborted && req === overviewGen.current;
+    const refresh = async () => {
+      if (pending) {
+        queued = true;
+        return;
+      }
+      pending = true;
+      try {
+        const data = await getDataOverview(token, params.toString(), c.signal);
+        if (current()) setOverview({ key: overviewKey, data, time: new Date().toLocaleTimeString() });
+      } catch {
+        if (current()) {
+          setOverview(old => ({ ...(old?.key === overviewKey ? old : {}), key: overviewKey, error: true }));
+        }
+      } finally {
+        pending = false;
+        if (queued && current()) {
+          queued = false;
+          void refresh();
+        }
+      }
+    };
+    refreshOverview.current = refresh;
+    void refresh();
+    return () => {
+      refreshOverview.current = null;
+      c.abort();
+    };
+  }, [token, currentWorkspaceId, kb, overviewKey, revision, session.user?.is_demo]);
 
   useEffect(() => {
     const request = ++generation.current;
     const c = new AbortController();
-    const scopeChanged = lastScopeRef.current !== scope;
-    lastScopeRef.current = scope;
-    const isSilentPoll = !scopeChanged && tab === "jobs" && pollTick > 0;
+    const current = () => !c.signal.aborted && request === generation.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    if (!isSilentPoll) {
-      setLoading(true);
-      setError("");
-      setAssets([]);
-      setJobs([]);
-      setSnapshots([]);
-    }
+    // A new scope, manual refresh or completed action always starts a visible request.
+    setLoading(true);
+    setError("");
+    setAssets([]);
+    setJobs([]);
+    setSnapshots([]);
     if (!token || !currentWorkspaceId || session.user?.is_demo || (tab === "snapshots" && (!kb || !canSnapshot))) {
       setLoading(false);
       return () => c.abort();
@@ -171,39 +197,42 @@ export default function DataPage() {
       params.set("facet", assetFacet);
     }
 
-    async function load() {
+    async function load(silent = false) {
+      // Retry transient poll failures while keeping the last known active rows visible.
+      let pollAgain = silent;
       try {
         if (tab === "snapshots") {
           const rows = await listSnapshots(token!, kb, c.signal);
-          if (!c.signal.aborted && request === generation.current) setSnapshots(rows);
+          if (current()) setSnapshots(rows);
         } else if (tab === "jobs") {
           const rows = await listDataJobs(token!, params.toString(), c.signal);
-          if (!c.signal.aborted && request === generation.current) setJobs(rows);
+          if (current()) {
+            setJobs(rows);
+            pollAgain = rows.some((j) =>
+              (j.retryable && j.failure_kind !== "enqueue_failed") ||
+              ["pending", "running", "cancel_requested"].includes(j.status),
+            );
+          }
         } else {
           const rows = await listAssets(token!, params.toString(), c.signal);
-          if (!c.signal.aborted && request === generation.current) setAssets(rows);
+          if (current()) setAssets(rows);
         }
       } catch (e) {
-        if (!c.signal.aborted && request === generation.current && !isSilentPoll) {
-          setError(e instanceof Error ? e.message : "加载失败，请重试。");
-        }
+        if (current() && !silent) setError(e instanceof Error ? e.message : "加载失败，请重试。");
       } finally {
-        if (!c.signal.aborted && request === generation.current && !isSilentPoll) {
-          setLoading(false);
+        if (current()) {
+          if (silent) refreshOverview.current?.();
+          else setLoading(false);
+          if (pollAgain) timer = setTimeout(() => void load(true), JOB_POLL_MS);
         }
       }
     }
     void load();
-    return () => c.abort();
-  }, [token, currentWorkspaceId, kb, query, tab, page, assetFacet, revision, pollTick, canSnapshot, session.user?.is_demo, scope]);
-
-  // Silent background polling while ingestion jobs are active (never flashes skeletons).
-  const hasActiveJobs = jobs.some((j) => ["pending", "running", "cancel_requested"].includes(j.status));
-  useEffect(() => {
-    if (tab !== "jobs" || !hasActiveJobs) return;
-    const timer = setInterval(() => setPollTick((v) => v + 1), 5000);
-    return () => clearInterval(timer);
-  }, [tab, hasActiveJobs]);
+    return () => {
+      clearTimeout(timer);
+      c.abort();
+    };
+  }, [token, currentWorkspaceId, kb, query, tab, page, assetFacet, revision, canSnapshot, session.user?.is_demo]);
 
   async function action(fn: () => Promise<unknown>) {
     const origin = scopeRef.current;
@@ -260,6 +289,11 @@ export default function DataPage() {
         }
       />
 
+      {overviewState?.error ? (
+        <Alert variant="error">概览加载失败{overview && `，当前显示 ${overviewState.time} 的数据`}。
+          <button type="button" className="underline" onClick={() => setRevision(v => v + 1)}>重试概览</button>
+        </Alert>
+      ) : !overview && currentWorkspaceId ? <div aria-label="正在加载概览" className="h-24 animate-pulse rounded-lg bg-slate-100" /> : null}
       {overview ? (
         <section aria-label="日常运维健康总览" className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -288,34 +322,20 @@ export default function DataPage() {
               </p>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setTab("governance");
-                setAssetFacet("all");
-                setPage(0);
-              }}
-              className={`rounded-lg border bg-white p-4 text-left transition-colors hover:border-slate-300 ${
-                tab === "governance" ? "border-brand-300 ring-1 ring-brand-500/20" : "border-slate-200"
-              }`}
-            >
-              <p className="text-xs font-medium text-slate-500">治理待办</p>
-              <div className="mt-1.5 flex items-baseline gap-2">
-                <span
-                  className={`font-mono text-2xl font-semibold tabular-nums ${
-                    overview.assets.governance_todo > 0 ? "text-amber-700" : "text-slate-950"
-                  }`}
-                >
-                  {overview.assets.governance_todo}
-                </span>
-                <span className="text-xs text-slate-500">
-                  {overview.assets.governance_todo > 0 ? "需复核或修复" : "全部健康"}
-                </span>
-              </div>
+            <div className="rounded-lg border border-slate-200 bg-white p-4">
+              <button type="button" className="block w-full text-left" onClick={() => {
+                setInput(""); setQuery(""); setTab("governance"); setAssetFacet("all"); setPage(0);
+              }}>
+                <span className="block text-xs font-medium text-slate-500">治理待办</span>
+                <span className="mr-2 font-mono text-2xl font-semibold">{overview.assets.governance_todo}</span>
+                <span className="text-xs text-slate-600">{overview.assets.governance_todo > 0 ? "需复核或修复" : "全部健康"}</span>
+              </button>
               <p className="mt-1.5 text-xs text-slate-500">
-                待发布版本 {overview.assets.candidate_pending} · 冲突 {overview.applicability.conflicts}
+                <button type="button" className="text-brand-700 hover:underline" onClick={() => {
+                  setInput(""); setQuery(""); setTab("assets"); setAssetFacet("publication"); setPage(0);
+                }}>待发布版本 {overview.assets.candidate_pending}</button> · 冲突 {overview.applicability.conflicts}
               </p>
-            </button>
+            </div>
 
             <button
               type="button"
@@ -352,12 +372,15 @@ export default function DataPage() {
                   setPage(0);
                 } else {
                   setTab("assets");
-                  setAssetFacet("candidate");
+                  setInput("");
+                  setQuery("");
+                  setAssetFacet("non_applicable");
                   setPage(0);
                 }
               }}
               className={`rounded-lg border bg-white p-4 text-left transition-colors hover:border-slate-300 ${
-                tab === "snapshots" ? "border-brand-300 ring-1 ring-brand-500/20" : "border-slate-200"
+                (overview.snapshots ? tab === "snapshots" : tab === "assets" && assetFacet === "non_applicable")
+                  ? "border-brand-300 ring-1 ring-brand-500/20" : "border-slate-200"
               }`}
             >
               {overview.snapshots ? (
@@ -494,11 +517,14 @@ export default function DataPage() {
                 ["feedback", "有反馈"],
                 ["eval", "有评测样本"],
                 ["candidate", "待处理"],
+                ["publication", "待发布"],
+                ["non_applicable", "非现行"],
               ] as const
             ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
+                aria-pressed={assetFacet === id}
                 onClick={() => {
                   setAssetFacet(id);
                   setPage(0);
@@ -587,7 +613,7 @@ export default function DataPage() {
                         <div className="min-w-0 space-y-2">
                           <Link
                             className="block font-medium text-brand-700 hover:underline [overflow-wrap:anywhere]"
-                            href={`/kb/${a.knowledge_base_id}/documents?document=${a.id}`}
+                            href={`/kb/${a.knowledge_base_id}/documents?document=${a.id}${a.pending_versions?.length ? "&panel=versions" : ""}`}
                           >
                             {a.filename}
                           </Link>
@@ -608,9 +634,12 @@ export default function DataPage() {
                               </span>
                             )}
                           </div>
-                          {a.candidate_version_no != null && (
+                          {!!a.pending_versions?.length && <p className="text-sm text-amber-800">
+                            待发布 {a.pending_versions.map(n => `v${n}`).join("、")}
+                          </p>}
+                          {a.candidate_version_no != null && !a.pending_versions?.includes(a.candidate_version_no) && (
                             <p className="text-sm text-amber-800">
-                              待处理 v{a.candidate_version_no} ·{" "}
+                              {"pending" === a.candidate_status?.publish ? "待处理" : "最新版本"} v{a.candidate_version_no} ·{" "}
                               {quality[a.candidate_status?.quality ?? ""] ?? "尚未评估"} ·{" "}
                               {publishStatusLabel(a.candidate_status?.publish ?? "pending")}
                             </p>
@@ -627,9 +656,9 @@ export default function DataPage() {
                         <div className="flex shrink-0 gap-3 text-sm">
                           <Link
                             className="text-brand-700 hover:underline"
-                            href={`/kb/${a.knowledge_base_id}/documents?document=${a.id}`}
+                            href={`/kb/${a.knowledge_base_id}/documents?document=${a.id}${a.pending_versions?.length ? "&panel=versions" : ""}`}
                           >
-                            查看文档
+                            {a.pending_versions?.length ? "查看待发布版本" : "查看文档"}
                           </Link>
                           <Link
                             className="text-brand-700 hover:underline"
@@ -659,6 +688,7 @@ export default function DataPage() {
                             {j.kb_name} · {j.progress}%
                           </span>
                         </div>
+                        {(j.retryable && j.failure_kind !== "enqueue_failed") && <p className="text-xs text-amber-800">等待自动重试</p>}
                         {j.error && (
                           <p className="max-w-xl text-sm text-red-700 [overflow-wrap:anywhere]">{j.error}</p>
                         )}
@@ -674,14 +704,14 @@ export default function DataPage() {
                             取消任务
                           </Button>
                         )}
-                        {canOwn(j.kb_id) && j.retryable && j.document_id && (
+                        {canOwn(j.kb_id) && j.manual_retry_allowed && j.document_id && (
                           <Button
                             size="sm"
                             variant="secondary"
                             disabled={busy}
-                            onClick={() => void action(() => reindexDocument(token!, j.document_id!))}
+                            onClick={() => void action(() => retryJob(token!, j.id))}
                           >
-                            重试索引
+                            重试原版本
                           </Button>
                         )}
                         <Link href={`/kb/${j.kb_id}/jobs`} className="px-2 py-2 text-sm text-brand-700 hover:underline">

@@ -233,6 +233,26 @@ production_compose() {
   fi
 }
 
+production_db_query() {
+  production_compose exec -T postgres sh -ec \
+    'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh "$1"
+}
+
+production_db_revision() {
+  local revision
+  revision="$(production_db_query 'SELECT version_num FROM public.alembic_version')" || return 1
+  # Do not collapse whitespace or silently use the first of multiple heads.
+  [[ "$revision" =~ ^[0-9A-Za-z._-]{4,128}$ ]] || die "expected one database Alembic revision"
+  printf '%s\n' "$revision"
+}
+
+verify_release_revision() {
+  local head
+  head="$(docker run --rm -i --network none --security-opt no-new-privileges:true --cap-drop ALL \
+    --entrypoint python "$EKC_BACKEND_IMAGE" - < "$SCRIPT_DIR/release_revision.py")" || return 1
+  [[ "$head" == "$RELEASE_ALEMBIC_REVISION" ]] || die "backend Alembic head differs from release manifest"
+}
+
 production_uploads_volume() {
   if local_rehearsal; then
     local isolated_volume

@@ -47,7 +47,8 @@ async def on_fix_content_changed(
         await db.scalars(
             select(FeedbackCase)
             .where(FeedbackCase.linked_document_id.in_(ids))
-            .with_for_update()
+            .order_by(FeedbackCase.id)
+            .with_for_update().execution_options(populate_existing=True)
         )
     )
     now = datetime.now(timezone.utc)
@@ -57,6 +58,7 @@ async def on_fix_content_changed(
             continue
         previous_regression = case.regression_status
         if case.status != "resolved":
+            case.regression_token = None
             case.regression_status = "not_run"
             case.regression_detail = None
             case.regression_at = None

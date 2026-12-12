@@ -51,7 +51,15 @@ export function EvaluationSetup({ token, kbId, datasets, snapshots, tasks, mode,
   if (!budgetValid) missingReasons.push('填写单次预算（0.0001–100 USD）');
   if (selectedVersion && !hasSnapshot) missingReasons.push('选择知识快照');
   if (mode === 'run' && scope === 'selected' && caseIds.length === 0) missingReasons.push('勾选至少 1 道运行题目');
-  const valid = !!selectedVersion && !loading && budgetValid
+  const selectedBudget = domains.find(row => row.id === domain);
+  const scenario = kind === 'mixed' || selectedVersion?.cases.some(c =>
+    (scope === 'all' || caseIds.includes(String(c.case_id))) && Array.isArray(c.turns) && c.turns.length);
+  if (purpose === 'acceptance') {
+    if (!selectedBudget) missingReasons.push('选择累计预算');
+    if (kind === 'agent_contract' || !['core', 'online'].includes(selectedVersion?.evaluation_config?.dataset_role ?? '')) missingReasons.push('选择核心或回流题集');
+  }
+  if (!isAgent && !generation && (purpose === 'acceptance' || scenario)) missingReasons.push('开启生成与 Judge 评分');
+  const valid = !missingReasons.length && !!selectedVersion && !loading && budgetValid
     && hasSnapshot
     && (mode !== 'run' || ((!domain || (!domainsLoading && domains.some(row => row.id === domain))) && (scope === 'all' || (purpose === 'development' && caseIds.length > 0 && caseIds.every(id => selectableCases.some(row => row.case_id === id))))));
   return <Card><CardHeader><CardTitle>{mode === 'run' ? '发起后台评测' : '新建自动回归规则'}</CardTitle><p className="text-sm text-slate-600">{mode === 'run' ? '使用冻结题集运行；关闭页面后可回来查看进度和报告。' : '固定评测输入、对照与预算，保存后再启用。'}</p></CardHeader><CardContent className="space-y-4">
@@ -66,6 +74,8 @@ export function EvaluationSetup({ token, kbId, datasets, snapshots, tasks, mode,
       {!isAgent && <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700"><Checkbox checked={generation} onChange={e => setGeneration(e.target.checked)}/>生成与 Judge 评分</label>}
       {mode === 'run' && <><div className="space-y-1"><Select label="累计预算归属" value={domain} disabled={domainsLoading} onChange={e => setDomain(e.target.value)}><option value="">仅使用单次预算</option>{domains.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select><Button variant="ghost" size="sm" disabled={domainsLoading} onClick={() => setReloadDomains(value => value + 1)}>刷新累计预算</Button></div><Select label="任务用途" value={purpose} onChange={e => { setPurpose(e.target.value as typeof purpose); setScope('all'); setCaseIds([]); }}><option value="development">开发调优</option><option value="acceptance">最终验收</option></Select></>}
     </div>
+    {selectedBudget && <p className="text-xs text-slate-600">累计预算（USD） · 已消费 {selectedBudget.spent_usd} · 预留中 {selectedBudget.reserved_usd} · 开发可用 {selectedBudget.development_remaining_usd ?? '—'} · 验收预留额度 {selectedBudget.acceptance_reserve_usd}</p>}
+    {!isAgent && !generation && <p className="text-xs text-slate-600">{scenario || purpose === 'acceptance' ? '该任务需要生成与评分，开启后可能产生模型费用。' : '仅运行检索，向量和精排服务可能计费。'}</p>}
     {mode === 'run' && domainError && <Alert variant="error">累计预算加载失败：{domainError}</Alert>}
     {selectedVersion && <ScoringConfigSummary config={selectedVersion.evaluation_config}/>}
     {mode === 'run' && <div className="space-y-3"><Select label="运行题目范围" value={scope} disabled={!selectedVersion || purpose === 'acceptance'} onChange={e => { setScope(e.target.value); setCaseIds([]); }}><option value="all">完整题集</option><option value="selected">选择部分题目</option></Select>

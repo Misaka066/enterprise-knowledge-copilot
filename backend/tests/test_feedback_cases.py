@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException
 
 from app.api.v1.feedback_cases import (
+    _case_error,
     _load_case,
     create_feedback_case_eval_question,
     list_feedback_cases,
@@ -172,6 +173,19 @@ def _verification(status: str, citations: list[Candidate]) -> VerificationResult
     )
 
 
+def _passed_evidence(case):
+    from app.services.feedback_case_service import _question_identity
+    version_id = case.linked_document_version_id or uuid.uuid4()
+    case.regression_detail = {**(case.regression_detail or {}), "mode": "answer",
+        "version_ids": [str(version_id)], "linked_version_cited": True,
+        "scope_knowledge_base_ids": [str(case.knowledge_base_id)],
+        "question_hash": _question_identity(case)}
+    return _Session(
+        scalars_by_sql={"SELECT knowledge_bases.id": [case.knowledge_base_id]},
+        execute_by_sql={"SELECT document_versions.id": [(version_id, None, None, False)]},
+    )
+
+
 def _audit_actions(db: _Session) -> list[str]:
     return [getattr(item, "action", None) for item in db.added if getattr(item, "action", None)]
 
@@ -200,7 +214,7 @@ class TransitionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("fixed", case.status)
 
         case.regression_status = "passed"
-        db = _Session()
+        db = _passed_evidence(case)
         updated = await transition_case(
             db,
             case,
@@ -448,6 +462,7 @@ class RunRegressionTest(unittest.IsolatedAsyncioTestCase):
     def _db(self, case: FeedbackCase, locked: FeedbackCase | None = None) -> _Session:
         return _Session(
             scalars_by_sql={"knowledge_bases.id": [case.knowledge_base_id]},
+            execute_by_sql={"SELECT document_versions.id": [(case.linked_document_version_id, None, None, False)]},
             scalar_by_sql={"FOR UPDATE": locked if locked is not None else case},
         )
 
@@ -689,7 +704,7 @@ class UpdateCaseTest(unittest.IsolatedAsyncioTestCase):
         case = _case(status="fixed", regression_status="passed", linked_document_version_id=uuid.uuid4())
         new_version = uuid.uuid4()
         document_id = uuid.uuid4()
-        db = _Session(execute_by_sql={"document_versions.id": (case.workspace_id, document_id, 3)})
+        db = _Session(execute_by_sql={"document_versions.id": (case.workspace_id, document_id, 3, case.knowledge_base_id, "active", "published")})
         updated = await update_case(
             db, case, actor_id=uuid.uuid4(), fields={"linked_document_version_id": new_version}
         )
@@ -789,6 +804,17 @@ class CaseAccessTest(unittest.IsolatedAsyncioTestCase):
             await _load_case(_Session(), uuid.uuid4(), SimpleNamespace(id=uuid.uuid4(), role="user", is_demo=True))
         self.assertEqual("demo_capability_denied", raised.exception.detail["code"])
 
+    async def test_filtered_pages_break_creation_time_ties_by_case_id(self) -> None:
+        db = AsyncMock()
+        db.scalars.return_value = []
+        user = SimpleNamespace(id=uuid.uuid4(), role="admin", is_demo=False)
+        await list_feedback_cases(uuid.uuid4(), case_status="fixed", limit=51, offset=50, user=user, db=db)
+        stmt = db.scalars.await_args.args[0]
+        sql = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        self.assertIn("feedback_cases.status = 'fixed'", sql)
+        self.assertIn("ORDER BY feedback_cases.created_at DESC, feedback_cases.id DESC", sql)
+        self.assertIn("LIMIT 51 OFFSET 50", sql)
+
     async def test_kb_owner_listing_is_limited_to_owned_scope(self) -> None:
         workspace_id = uuid.uuid4()
         owned = uuid.uuid4()
@@ -858,3 +884,62 @@ class TransitionEndpointTest(unittest.IsolatedAsyncioTestCase):
                 case.id, FeedbackCaseEvalQuestionRequest(knowledge_base_id=uuid.uuid4()), user=admin, db=db
             )
         self.assertEqual("knowledge_base_not_in_scope", raised.exception.detail["code"])
+
+    async def test_write_endpoints_include_link_target_kbs(self) -> None:
+        doc_id, doc_kb_id = uuid.uuid4(), uuid.uuid4()
+        eval_id, eval_kb_id = uuid.uuid4(), uuid.uuid4()
+        case = _case(
+            status="in_progress",
+            linked_document_id=doc_id,
+            linked_eval_question_id=eval_id,
+            scope_knowledge_base_ids=[str(doc_kb_id), str(eval_kb_id)],
+            knowledge_base_id=None,
+        )
+        admin = SimpleNamespace(id=uuid.uuid4(), role="admin", is_demo=False)
+        db = _Session(
+            objects={(FeedbackCase, case.id): case},
+            scalars_by_sql={"knowledge_bases.id": [doc_kb_id, eval_kb_id]},
+            execute_by_sql={
+                "FROM documents": [(doc_id, doc_kb_id)],
+                "FROM eval_questions": [(eval_id, eval_kb_id)],
+            },
+        )
+        with patch("app.api.v1.feedback_cases.feedback_case_service.update_case", new=AsyncMock(return_value=case)):
+            patched = await update_feedback_case(case.id, FeedbackCaseUpdate(handler_note="note"), user=admin, db=db)
+        self.assertEqual(doc_kb_id, patched.linked_document_knowledge_base_id)
+        self.assertEqual(eval_kb_id, patched.linked_eval_knowledge_base_id)
+
+        with patch("app.api.v1.feedback_cases.feedback_case_service.transition_case", new=AsyncMock(return_value=case)):
+            moved = await transition_feedback_case(
+                case.id, FeedbackCaseTransition(status="fixed"), idempotency_key="k-links", user=admin, db=db
+            )
+        self.assertEqual(doc_kb_id, moved.linked_document_knowledge_base_id)
+        self.assertEqual(eval_kb_id, moved.linked_eval_knowledge_base_id)
+
+        with (
+            patch("app.api.v1.feedback_cases.require_kb_ai_consume", new=AsyncMock()),
+            patch("app.api.v1.feedback_cases.preflight_user_budget", new=AsyncMock()),
+            patch("app.api.v1.feedback_cases.get_effective_settings", new=AsyncMock(return_value={})),
+            patch(
+                "app.api.v1.feedback_cases.resolve_workspace_runtime_settings",
+                new=AsyncMock(return_value=({}, {"state": "normal"})),
+            ),
+            patch("app.api.v1.feedback_cases.feedback_case_service.run_case_regression", new=AsyncMock(return_value=case)),
+        ):
+            regressed = await run_feedback_case_regression(
+                case.id, FeedbackCaseRegressionRequest(mode="answer"), user=admin, db=db
+            )
+        self.assertEqual(doc_kb_id, regressed.linked_document_knowledge_base_id)
+        self.assertEqual(eval_kb_id, regressed.linked_eval_knowledge_base_id)
+
+    def test_unknown_stale_reason_falls_back_without_key_error(self) -> None:
+        exc = _case_error(
+            InvalidFeedbackCaseTransition(
+                "regression_evidence_changed",
+                stale_reason="future_unmapped_reason",
+            )
+        )
+        self.assertEqual(409, exc.status_code)
+        self.assertEqual("regression_evidence_changed", exc.detail["code"])
+        self.assertEqual("future_unmapped_reason", exc.detail["stale_reason"])
+        self.assertTrue(exc.detail["message"])

@@ -235,19 +235,61 @@ def delete_uploaded_files(file_paths: list[str]) -> None:
             shutil.rmtree(path, ignore_errors=True)
 
 
+async def restore_cancelled_document(db: AsyncSession, job: IngestJob) -> None:
+    """Reconcile the last active job under the parent lock, in the cancellation transaction."""
+    if job.document_id is None:
+        return
+    document = await db.get(
+        Document, job.document_id, with_for_update=True, populate_existing=True
+    )
+    if (
+        document is None
+        or document.current_version_id is not None
+        or document.status not in {"pending", "parsing"}
+    ):
+        return
+    active_job = await db.scalar(
+        select(IngestJob.id).where(
+            IngestJob.document_id == document.id,
+            IngestJob.id != job.id,
+            IngestJob.status.in_(("pending", "running", "cancel_requested")),
+        ).limit(1)
+    )
+    if active_job is None:
+        document.status = "failed"
+
+
 async def _mark_enqueue_failed(
     db: AsyncSession,
     job: IngestJob,
     exc: Exception,
     *,
     document: Document | None = None,
-) -> None:
+) -> bool:
+    """An enqueue error may be a lost acknowledgement, not a lost job."""
+    if isinstance(db, AsyncSession):
+        locked = await db.get(IngestJob, job.id, with_for_update=True, populate_existing=True)
+        if (
+            locked is None or locked.status != "pending" or locked.attempts
+            or locked.started_at is not None
+        ):
+            # A worker, another dispatcher or cancellation already won.
+            await db.commit()
+            return False
+        job = locked
+        if document is not None:
+            document = await db.get(
+                Document, job.document_id, with_for_update=True, populate_existing=True
+            )
     job.status = "failed"
+    job.failure_kind = "enqueue_failed"
+    job.retryable = False
     job.error = str(exc)[:2000]
     job.finished_at = datetime.now(timezone.utc)
     if document is not None:
         document.status = "failed" if document.current_version_id is None else "indexed"
     await db.commit()
+    return True
 
 
 async def create_document_with_upload(
@@ -408,8 +450,8 @@ async def create_document_with_upload(
         try:
             await enqueue_ingest(str(job.id))
         except Exception as exc:
-            await _mark_enqueue_failed(db, job, exc, document=document)
-            raise
+            if await _mark_enqueue_failed(db, job, exc, document=document):
+                raise
     return document
 
 
@@ -498,8 +540,8 @@ async def review_document_version(
         try:
             await enqueue_ingest(str(job.id))
         except Exception as exc:
-            await _mark_enqueue_failed(db, job, exc)
-            raise
+            if await _mark_enqueue_failed(db, job, exc):
+                raise
     return locked, job
 
 
@@ -551,14 +593,23 @@ async def publish_document_version(
         raise InvalidDocumentPublish("invalid_idempotency_key")
     reason, _ = redact_text_value(reason)
 
-    # Lock and re-read: the endpoint already holds these objects in the
-    # identity map, and a concurrent publish/worker promotion must be visible
-    # before the idempotency, status and version_no checks run.
+    # Publishing can demote a sibling and supersede older candidates. Serialize
+    # on the common parent before locking any version, including on rejection.
+    # Both objects may already be cached from the endpoint's permission check.
+    document = (
+        await db.get(Document, version.document_id, with_for_update=True, populate_existing=True)
+        if isinstance(db, AsyncSession)
+        else await db.get(Document, version.document_id)
+    )
+    if document is None:
+        raise InvalidDocumentPublish("document_not_found")
     locked = (
         await db.get(DocumentVersion, version.id, with_for_update=True, populate_existing=True)
         if isinstance(db, AsyncSession)
         else version
-    ) or version
+    )
+    if locked is None or locked.document_id != document.id:
+        raise InvalidDocumentPublish("version_not_publishable")
     if locked.publish_idempotency_key == idempotency_key:
         return locked
     if locked.publish_status != "pending":
@@ -570,14 +621,6 @@ async def publish_document_version(
         or locked.duplicate_of_version_id is not None
     ):
         raise InvalidDocumentPublish("version_not_publishable")
-    document = (
-        await db.get(Document, locked.document_id, with_for_update=True, populate_existing=True)
-        if isinstance(db, AsyncSession)
-        else await db.get(Document, locked.document_id)
-    )
-    if document is None:
-        raise InvalidDocumentPublish("document_not_found")
-
     now = datetime.now(timezone.utc)
     locked.publish_reason = reason
     locked.published_by_id = actor_id
@@ -597,7 +640,10 @@ async def publish_document_version(
         else:
             await db.execute(
                 update(DocumentVersion)
-                .where(DocumentVersion.document_id == document.id)
+                .where(
+                    DocumentVersion.document_id == document.id,
+                    DocumentVersion.is_current.is_(True),
+                )
                 .values(is_current=False)
             )
             await db.execute(
@@ -609,12 +655,16 @@ async def publish_document_version(
             locked.is_current = True
             locked.publish_status = "published"
             locked.published_at = now
+            first_publication = document.current_version_id is None
             document.current_version_id = locked.id
             if isinstance(db, AsyncSession):
                 from app.services.evaluation_platform_service import record_evaluation_event
                 await record_evaluation_event(db, document.knowledge_base_id, "knowledge", f"published:{locked.id}")
             document.status = "indexed"
             await on_fix_content_changed(db, document.id, reason="superseded", actor_id=actor_id)
+            if first_publication and document.supersedes_document_id:
+                await on_fix_content_changed(db, document.supersedes_document_id,
+                                             reason="applicability_changed", actor_id=actor_id)
     else:
         locked.publish_status = "rejected"
         document.status = "indexed" if document.current_version_id is not None else "rejected"
@@ -774,8 +824,8 @@ async def correct_document_version(
     try:
         await enqueue_reindex(str(job.id))
     except Exception as exc:
-        await _mark_enqueue_failed(db, job, exc, document=document)
-        raise
+        if await _mark_enqueue_failed(db, job, exc, document=document):
+            raise
     return next_version, job, len(new_items)
 
 
@@ -958,8 +1008,8 @@ async def reindex_document(
     try:
         await enqueue_reindex(str(job.id))
     except Exception as exc:
-        await _mark_enqueue_failed(db, job, exc, document=document)
-        raise
+        if await _mark_enqueue_failed(db, job, exc, document=document):
+            raise
     return job
 
 
@@ -1055,8 +1105,8 @@ async def reparse_document(
     try:
         await enqueue_reparse(str(job.id))
     except Exception as exc:
-        await _mark_enqueue_failed(db, job, exc, document=document)
-        raise
+        if await _mark_enqueue_failed(db, job, exc, document=document):
+            raise
     return job
 
 

@@ -1,3 +1,6 @@
+vi.mock("@/components/kb-workspace-context", () => ({
+  useKbWorkspace: () => ({ knowledgeBase: { current_user_permission: "owner" } }),
+}));
 vi.mock("next/navigation", () => ({ useParams: () => ({ id: "kb-1" }) }));
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";

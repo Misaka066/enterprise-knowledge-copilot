@@ -78,6 +78,13 @@ uv run --locked pytest tests/test_snapshot_scope.py tests/test_evaluation_platfo
 
 「人工复核」提供20%随机分层抽样并另列风险/冲突重点复核；保留机器原判和人工修订。问题归因分知识数据、检索推理、工具工程、评测标注，修复关联版本与同题完整回归，不能自动关闭线上反馈。
 
+### 提交和验收条件
+
+- 单轮 RAG 可关闭生成。多轮、混合、Agent 业务场景关闭生成会返回 `422 scenario_generation_required`。手动提交和自动回归规则共用此校验。
+- 最终验收使用完整的 core 或 online 题集、端到端模式、累计预算和单一路由。单模块回放、部分选题和内置合同套件不能计入。关闭 LLM 或精排的备用路由后再提交验收。
+- 提交、执行和预留费用前检查同一知识库的已启动开发任务，包括其他预算域、未绑定预算域和中途失败的任务。相同样本、原始消息、标准化问题或近重复问题会触发 `development_acceptance_leakage`。提交响应 `detail.conflicts` 列出题号和原因，在有权查看来源任务时附带 `source_task_id`。来源撤权不解除冲突，历史任务的题面和消息正文不随错误返回。修订并发布新版本后重试。联合验收还核对核心与回流题目是否重叠。
+- 每轮 A/B 必须各有一个任务。缺少或重复的任务标为 `missing_tasks`。全部完成才是 `completed`，全部取消为 `cancelled`，其余已结束但未全部完成的实验为 `incomplete`。完成状态不代表质量达标。
+
 「联合验收」检查核心/回流 × RAG/Agent 四组是否属于同一实现、有效配置、Judge 和评分合同，以及开发/验收隔离、复核完成情况。真实回流需至少100条独立去重标注 Case，RAG/Agent各至少20条；合成题、重复运行和工程测试不能补足真实回流。
 
 默认要求Judge来自不同模型家族。2026-11-16用户先接受grok-4.5候选/grok-4.7 Judge（`judge_policy=user_approved_grok45_grok47`），随后要求全部LLM使用grok-4.7，最新新题集冻结 `judge_policy=user_approved_grok47_grok47`。只有实际调用符合各版本指定的精确组合才可使用对应例外。报告仍保留 `independent_judge=false`，另列 `approved_judge_pair`，其余质量、风险、缺判与复核要求不变。历史题集及默认策略不随此调整。

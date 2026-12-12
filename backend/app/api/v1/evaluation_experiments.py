@@ -76,8 +76,10 @@ async def create_prompt(p: PromptRevisionInput, user=Depends(get_current_user), 
 @router.get("/experiments")
 async def experiments(knowledge_base_id: uuid.UUID, user=Depends(get_current_user), db=Depends(get_db)):
     await check_operations_access(db, user, knowledge_base_id)
-    return list(await db.scalars(select(EvaluationExperiment).where(
+    rows = list(await db.scalars(select(EvaluationExperiment).where(
         EvaluationExperiment.knowledge_base_id == knowledge_base_id).order_by(EvaluationExperiment.created_at.desc())))
+    states = await service.experiment_states(db, rows)
+    return [{**columns(row), "status": states[row.id]} for row in rows]
 
 
 async def call(db, operation, *args):
@@ -85,7 +87,7 @@ async def call(db, operation, *args):
         return await operation(db, *args)
     except ValueError as exc:
         await db.rollback()
-        raise HTTPException(422, str(exc)) from exc
+        raise HTTPException(422, getattr(exc, "detail", str(exc))) from exc
 
 
 @router.post("/experiments")
@@ -120,11 +122,16 @@ async def acceptance(p: AcceptanceInput, user=Depends(get_current_user), db=Depe
         raise HTTPException(422, "acceptance_requires_shared_budget_domain")
     for task in tasks:
         await validate_source_cases(db, user, task.config.get('cases', []), task.knowledge_base_id)
-    records = list(await db.scalars(select(EvaluationReview).where(EvaluationReview.task_id.in_(p.task_ids))))
+    from app.evaluation.eligibility import development_conflicts, validate_frozen_task
+    for task in tasks:
+        try:
+            validate_frozen_task(task)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    records = list(await db.scalars(select(EvaluationReview).where(EvaluationReview.task_id.in_(p.task_ids))
+                                    .order_by(EvaluationReview.created_at, EvaluationReview.id)))
     reviews = {str(task.id): {r.case_id: r.quality for r in records if r.task_id == task.id} for task in tasks}
-    development = list(await db.scalars(select(EvaluationTask).where(
-        EvaluationTask.budget_domain_id == next(iter(domains)),
-        EvaluationTask.knowledge_base_id == p.knowledge_base_id)))
+    conflicts = await development_conflicts(db, p.knowledge_base_id,
+        [case for t in tasks for case in t.config.get('cases', [])], viewer=user)
     return acceptance_report(tasks, reviews=reviews, selections={str(t.id): review_selection(t) for t in tasks},
-        development_cases=[case for t in development if t.config.get('purpose') == 'development'
-                           and t.started_at for case in t.config.get('cases', [])])
+                             conflicts=conflicts)

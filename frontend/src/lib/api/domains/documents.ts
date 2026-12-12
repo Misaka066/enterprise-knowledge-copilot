@@ -69,6 +69,10 @@ export async function updateDocumentApplicability(
   return apiPatch<Document>(`/documents/${documentId}/applicability`, payload, token);
 }
 
+export function retryJob(token: string, jobId: string): Promise<IngestJob> {
+  return apiPost<IngestJob>(`/jobs/${jobId}/retry`, {}, token);
+}
+
 export async function reindexDocument(token: string, documentId: string): Promise<IngestJob> {
   return apiPost<IngestJob>(`/documents/${documentId}/reindex`, {}, token);
 }

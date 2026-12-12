@@ -28,6 +28,7 @@ from app.models.agent import AgentRun, AgentStep
 from app.models.conversation import Conversation, Message, MessageTrace
 from app.models.knowledge_base import KnowledgeBase
 from app.models.user import User
+from app.models.model_cost import ModelCostEntry
 from app.models.workspace import Workspace
 from app.observability.execution_meter import ExecutionMeter
 from app.rag.turn_trace import build_turn_trace
@@ -367,11 +368,13 @@ class ObservabilityTrafficTest(unittest.TestCase):
         engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
         self.addCleanup(engine.dispose)
         with engine.begin() as conn:
-            for model in (User, Workspace, KnowledgeBase, Conversation, Message, MessageTrace, AgentRun, AgentStep):
+            conn.connection.driver_connection.create_function("char_length", 1, lambda s: len(s) if s else None)
+            for model in (User, Workspace, KnowledgeBase, Conversation, Message, MessageTrace, AgentRun, AgentStep, ModelCostEntry):
                 ddl = str(CreateTable(model.__table__).compile(engine)).replace("::jsonb", "")
                 conn.exec_driver_sql(ddl)
         session = Session(engine)
         self.addCleanup(session.close)
+        self.session = session
         db = SimpleNamespace(**{
             name: AsyncMock(side_effect=getattr(session, name))
             for name in ("execute", "get", "scalar", "scalars")
@@ -447,6 +450,80 @@ class ObservabilityTrafficTest(unittest.TestCase):
                 page = self._get("traces", limit=1, offset=1, **params)
                 self.assertEqual(len(expected), page["total"])
                 self.assertIn(page["items"][0]["id"], expected)
+
+    def test_only_terminal_work_and_settled_costs_enter_summary(self):
+        runs = self.session.query(AgentRun).filter_by(workspace_id=self.workspace_id).all()
+        for run, status in zip(runs, ["failed", "awaiting_approval", "running", "denied"]):
+            run.status = status
+        now = datetime.now(timezone.utc)
+        for status, actual, reserved in [("settled", .12, .15), ("reserved", 0, .04)]:
+            self.session.add(ModelCostEntry(budget_date=now.date(), agent_run_id=runs[0].id,
+                purpose="agent", provider="dev", model="dev", input_bytes=1, max_output_tokens=1,
+                reserved_cost=reserved, actual_cost=actual, status=status, expires_at=now))
+        msg = self.session.query(Message).filter_by(content="答案").first()
+        msg.verification_status = "partial"
+        self.session.commit()
+        params = {"workspace_id": self.workspace_id}
+        summary = self._get("summary", **params)
+        overview = summary["overview"]
+        self.assertEqual(3, overview["issue_denominator"])
+        self.assertEqual(.6667, overview["issue_rate"])
+        self.assertEqual(1, overview["missing_trace_count"])
+        self.assertEqual(2, overview["missing_failover_count"])
+        self.assertEqual(3, overview["unknown_agent_cost_count"])
+        self.assertEqual(.17, overview["total_cost_usd"])
+        self.assertEqual(.04, overview["reserved_cost_usd"])
+        self.assertEqual([], summary["tool_breakdown"])
+        issues = self._get("traces", status="issues", **params)
+        self.assertEqual({"failed", "degraded"}, {row["status"] for row in issues["items"]})
+        self.assertEqual(.12, self._get(f"traces/agent/{runs[0].id}")["cost_usd"])
+
+    def test_skipped_stages_and_cancelled_chat_excluded_from_latency_summary(self):
+        before = self._get("summary", workspace_id=self.workspace_id)["overview"]
+        now = datetime.now(timezone.utc)
+        conv = self.session.query(Conversation).filter_by(workspace_id=self.workspace_id).first()
+        cancelled_msg = Message(
+            conversation_id=conv.id,
+            role="assistant",
+            content="",
+            latency_ms=99999,
+            verification_status="unsupported",
+            verification_reason="generation_cancelled",
+            created_at=now,
+        )
+        self.session.add(cancelled_msg)
+        self.session.flush()
+        self.session.add(
+            MessageTrace(
+                message_id=cancelled_msg.id,
+                trace={
+                    "trace_version": 1,
+                    "ttft_ms": 20,
+                    "stages": [{"name": "generation", "duration_ms": 99999, "status": "failed"}],
+                },
+                expires_at=now + timedelta(days=1),
+            )
+        )
+        real_trace = self.session.query(MessageTrace).filter(MessageTrace.message_id != cancelled_msg.id).first()
+        real_trace.trace = {
+            **(real_trace.trace or {}),
+            "ttft_ms": 200,
+            "stages": [
+                {"name": "regenerate", "duration_ms": 600, "status": "ok"},
+                {"name": "regenerate", "duration_ms": 0, "status": "skipped"},
+            ],
+        }
+        self.session.commit()
+
+        summary = self._get("summary", workspace_id=self.workspace_id)
+        self.assertEqual(200, summary["overview"]["avg_ttft_ms"])
+        regen = next(s for s in summary["stage_breakdown"] if s["name"] == "regenerate")
+        self.assertEqual(1, regen["count"])
+        self.assertEqual(600, regen["avg_ms"])
+        self.assertEqual(600, regen["p95_ms"])
+        # Cancelled 99999ms chat turn must not enter global latency stats.
+        self.assertEqual(before["avg_latency_ms"], summary["overview"]["avg_latency_ms"])
+        self.assertEqual(before["p95_latency_ms"], summary["overview"]["p95_latency_ms"])
 
     def test_detail_flags_and_redaction(self):
         for item_id, (kind, demo) in self.expected.items():

@@ -28,7 +28,15 @@ export type ObservabilitySummary = {
     agent_runs: number;
     failed_count: number;
     degraded_count: number;
-    issue_rate: number;
+    issue_rate: number | null;
+    issue_denominator?: number;
+    status_counts?: Record<string, number>;
+    missing_trace_count?: number;
+    missing_failover_count?: number;
+    chat_cost_usd?: number;
+    agent_cost_usd?: number;
+    reserved_cost_usd?: number;
+    unknown_agent_cost_count?: number;
     avg_latency_ms: number | null;
     p50_latency_ms: number | null;
     p95_latency_ms: number | null;
@@ -89,6 +97,8 @@ export type ObservabilityTraceItem = {
   token_out: number;
   cost_usd: number | null;
   has_trace: boolean;
+  failover_recorded?: boolean;
+  reserved_cost_usd?: number;
 };
 
 export type ObservabilityTraceList = {
@@ -118,6 +128,9 @@ export type ObservabilityTraceDetail =
       is_demo?: boolean;
       id: string;
       trace_id: string;
+      cost_usd?: number | null;
+      reserved_cost_usd?: number;
+      raw_status?: string;
       created_at: string;
       user_email: string;
       status: string;

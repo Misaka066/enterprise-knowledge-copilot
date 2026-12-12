@@ -200,7 +200,9 @@ function formatInline(
   return value.split(inlineToken).map((part, index) => {
     const key = `${keyPrefix}-${index}`;
     const citationMatch = /^\[(\d+)\]$/.exec(part);
-    const citation = citationMatch ? citations[Number(citationMatch[1]) - 1] : undefined;
+    const citation = citationMatch ? citations.find((item, position) =>
+      item.order_verified !== false && (item.citation_index ?? position + 1) === Number(citationMatch[1]),
+    ) : undefined;
     if (citation && citationMatch) {
       const active = isSameCitation(citation, activeCitation);
       return (
@@ -475,11 +477,13 @@ function FeedbackControls({
 }
 
 function IssueReportControls({
+  caseOpened,
   systemFailure,
   inline = false,
   compact = false,
   onSubmit,
 }: {
+  caseOpened: boolean;
   systemFailure: boolean;
   inline?: boolean;
   compact?: boolean;
@@ -504,7 +508,7 @@ function IssueReportControls({
           <button key={option.reason} type="button" role="menuitem" className={dropdownItemClassName} onClick={() => void submit({ kind: "issue_report", reason: option.reason, comment: option.label })}>{option.label}</button>
         ))}
       </DropdownMenu>
-      <FeedbackStatus state={state} savedLabel="已报告，维护人员会跟进" />
+      <FeedbackStatus state={state} savedLabel={caseOpened ? "已报告，维护人员会跟进" : "已记录本次体验反馈"} />
     </div>
   );
 }
@@ -556,7 +560,7 @@ export function AssistantMessage({
   showAdminTrace?: boolean;
   onCitation: (citation: Citation, allCitations?: Citation[]) => void;
   onOpenTrace?: (message: Message) => void;
-  onFeedback?: (messageId: string, feedback: MessageFeedback) => Promise<void>;
+  onFeedback?: (messageId: string, feedback: MessageFeedback) => Promise<boolean | void>;
 }) {
   // Refusals and failure notices carry no deliverable answer, so their
   // citations stay hidden; they can still be reported as unresolved (O-01).
@@ -568,7 +572,11 @@ export function AssistantMessage({
   const openWithAll = (citation: Citation) => (
     visibleCitations.length > 1 ? onCitation(citation, visibleCitations) : onCitation(citation)
   );
-  const submit = onFeedback ? (feedback: MessageFeedback) => onFeedback(message.id, feedback) : null;
+  const [caseOpened, setCaseOpened] = useState(false);
+  const submit = onFeedback ? async (feedback: MessageFeedback) => {
+    const opened = await onFeedback(message.id, feedback);
+    setCaseOpened(opened === true);
+  } : null;
   const canCopyAnswer = Boolean(message.content.trim()) && feedbackMode !== "none";
   const canInspectTrace = Boolean(showAdminTrace && onOpenTrace);
   const hasVerification = Boolean(
@@ -595,6 +603,7 @@ export function AssistantMessage({
           {visibleCitations.length ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-200/80 pt-2.5 text-xs">
               <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-slate-600">
+                {visibleCitations.some(item => item.order_verified === false) && <span className="text-amber-800">历史引用顺序无法确认，请逐一核对来源。</span>}
                 <span className="text-slate-500">来源：</span>
                 {sourceSummaries.slice(0, 3).map((item, index) => {
                   const activeSource = Boolean(
@@ -665,11 +674,11 @@ export function AssistantMessage({
                 {submit && feedbackMode === "rate" ? <FeedbackControls compact onSubmit={submit} /> : null}
                 {submit && feedbackMode === "both" ? (
                   <FeedbackControls compact onSubmit={submit}>
-                    <IssueReportControls inline systemFailure={false} onSubmit={submit} />
+                    <IssueReportControls caseOpened={caseOpened} inline systemFailure={false} onSubmit={submit} />
                   </FeedbackControls>
                 ) : null}
                 {submit && feedbackMode === "report" ? (
-                  <IssueReportControls compact systemFailure={isSystemFailureReason(message.verification_reason ?? "")} onSubmit={submit} />
+                  <IssueReportControls caseOpened={caseOpened} compact systemFailure={isSystemFailureReason(message.verification_reason ?? "")} onSubmit={submit} />
                 ) : null}
               </div>
             </div>

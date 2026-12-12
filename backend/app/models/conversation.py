@@ -105,6 +105,8 @@ class MessageTrace(UUIDMixin, TimestampMixin, Base):
 
 class Citation(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "citations"
+    __table_args__ = (UniqueConstraint("message_id", "citation_index", name="uq_citation_position"),)
+    citation_index: Mapped[int | None] = mapped_column(nullable=True)
 
     message_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("messages.id", ondelete="CASCADE"), index=True

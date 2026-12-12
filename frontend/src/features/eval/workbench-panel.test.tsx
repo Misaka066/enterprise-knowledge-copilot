@@ -10,6 +10,8 @@ vi.mock('@/lib/api/domains/evaluation-platform', () => ({ getDatasets: vi.fn(), 
 vi.mock('@/lib/api/domains/data-platform', () => ({ listSnapshots: vi.fn() }));
 
 const base = '/eval/workbench';
+const samplingPath = `${base}/sampling?knowledge_base_id=kb-1`;
+const defaultPolicy = { knowledge_base_id: 'kb-1', enabled: false, dataset_id: null, target_size: 100 };
 const budget = { id: 'budget-1', name: '共享累计预算', cap_usd: 100, acceptance_reserve_usd: 30, spent_usd: 12.5, reserved_usd: 3 };
 const prompts = [
   { id: 'prompt-generation', name: '生成策略一', module: 'generation', content: '根据证据回答' },
@@ -34,6 +36,7 @@ beforeEach(() => {
     [`${base}/prompts?knowledge_base_id=kb-1`]: prompts,
     [`${base}/experiments?knowledge_base_id=kb-1`]: [{ id: 'experiment-1', name: '已有实验', status: 'draft' }],
     [`${base}/samples?knowledge_base_id=kb-1`]: [sample],
+    [samplingPath]: defaultPolicy,
     [`${base}/issues?knowledge_base_id=kb-1`]: [{ id: 'issue-1', case_id: 'case-1', category: 'engineering', status: 'open', fix: { version: 'old-version', custom: [1, 2] }, regression_task_id: null, note: '原始记录' }],
     [`${base}/tasks/task-1/reviews`]: review,
     [`${base}/tasks/task-2/reviews`]: { selection: { random_case_ids: ['task-2-case'], focused_case_ids: [] }, reviews: [], agreement: null },
@@ -79,6 +82,32 @@ async function selectReview() {
 }
 
 describe('工作台实验、预算与 Prompt', () => {
+  it('A/B 执行结束时同步当前对比与预算，之后停止轮询', async () => {
+    const list = `${base}/experiments?knowledge_base_id=kb-1`;
+    const comparison = `${base}/experiments/experiment-1/comparison`;
+    const balances = `${base}/budgets?knowledge_base_id=kb-1`;
+    const record = { id: 'experiment-1', name: '已有实验', status: 'running' };
+    const count = (path: string) => vi.mocked(apiGet).mock.calls.filter(args => args[0] === path).length;
+    responses[list] = [record];
+    responses[comparison] = { reason: '任务尚未结束' };
+    vi.useFakeTimers({toFake: ['setInterval', 'clearInterval']});
+    try {
+      await act(async () => {render(<WorkbenchPanel token="test-token" kbId="kb-1"/>);});
+      await act(async () => {fireEvent.click(screen.getByRole('button', {name: '查看比较'}));});
+      expect(screen.getByText('任务尚未结束')).toBeVisible();
+      responses[list] = [{...record, status: 'completed'}];
+      responses[comparison] = { reason: '两组均已完成' };
+      await act(async () => {await vi.advanceTimersByTimeAsync(5000);});
+      expect(screen.getByText('两组均已完成')).toBeVisible();
+      expect(screen.queryByText('任务尚未结束')).not.toBeInTheDocument();
+      expect([count(list), count(comparison), count(balances)]).toEqual([2, 2, 2]);
+      await act(async () => {await vi.advanceTimersByTimeAsync(15000);});
+      expect([count(list), count(comparison), count(balances)]).toEqual([2, 2, 2]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('mixed 实验必须绑定快照，纯 Agent 实验无需快照', async () => {
     vi.mocked(getDatasets).mockResolvedValue([{ ...datasets[0], kind: 'mixed' }, { ...datasets[1], kind: 'agent' }]);
     vi.mocked(getVersions).mockImplementation(async (_token, id) => [{ ...version, dataset_id: id, kind: id === 'dataset-1' ? 'mixed' : 'agent', snapshot_id: null }]);
@@ -231,10 +260,81 @@ describe('工作台实验、预算与 Prompt', () => {
 
 describe('工作台运营流程', () => {
   it('采样配置回显服务端已保存的启用状态与目标题集', async () => {
-    responses[`${base}/sampling?knowledge_base_id=kb-1`] = { enabled: true, dataset_id: 'dataset-1', target_size: 100 };
+    responses[samplingPath] = { ...defaultPolicy, enabled: true, dataset_id: 'dataset-1' };
     await mount(); tab('采样标注');
     await waitFor(() => expect(screen.getByRole('checkbox', { name: '启用采样' })).toBeChecked());
     expect(screen.getByLabelText('采样目标题集')).toHaveValue('dataset-1');
+  });
+
+  it('策略读取缓慢或失败时禁止覆盖，重试后只修改题集，保留服务端采样量', async () => {
+    const pending = deferred<unknown>();
+    responses[samplingPath] = pending.promise;
+    await mount(); tab('采样标注');
+    const save = screen.getByRole('button', { name: '保存采样策略' });
+    expect(screen.getByText('正在加载采样策略…')).toBeVisible();
+    expect(save).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '启用采样' })).toBeDisabled();
+    fireEvent.submit(save.closest('form')!);
+    await act(async () => pending.reject(new Error('暂时不可用')));
+    expect(await screen.findByText(/采样策略加载失败：暂时不可用/)).toBeVisible();
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest('form')!);
+    expect(apiPost).not.toHaveBeenCalled();
+
+    responses[samplingPath] = { ...defaultPolicy, enabled: true, dataset_id: 'dataset-1', target_size: 360 };
+    fireEvent.click(screen.getByRole('button', { name: '重试采样策略' }));
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.getByText(/目标为 360 条/)).toBeVisible();
+    expect(screen.getByLabelText('采样目标题集')).toHaveValue('dataset-1');
+    fill('采样目标题集', 'dataset-2');
+    fireEvent.click(save);
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith(`${base}/sampling`, {
+      knowledge_base_id: 'kb-1', enabled: true, target_size: 360, dataset_id: 'dataset-2',
+    }, 'test-token', expect.any(AbortSignal)));
+  });
+
+  it('保存后重新读取服务端自动创建的题集，刷新期间不能再次提交', async () => {
+    await mount(); tab('采样标注');
+    const save = screen.getByRole('button', { name: '保存采样策略' });
+    await waitFor(() => expect(save).toBeEnabled());
+    const refresh = deferred<unknown>();
+    responses[samplingPath] = refresh.promise;
+    fireEvent.click(screen.getByRole('checkbox', { name: '启用采样' }));
+    fireEvent.click(save);
+    await screen.findByText('采样策略已保存。');
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest('form')!);
+    expect(apiPost).toHaveBeenCalledTimes(1);
+    await act(async () => refresh.resolve({ ...defaultPolicy, enabled: true, dataset_id: 'dataset-2' }));
+    expect(screen.getByLabelText('采样目标题集')).toHaveValue('dataset-2');
+    expect(save).toBeEnabled();
+  });
+
+  it('知识库切换后拒绝错库策略，旧请求晚到也不会覆盖当前采样配置', async () => {
+    const old = deferred<unknown>();
+    responses[samplingPath] = old.promise;
+    const view = await mount(); tab('采样标注');
+    const oldSignal = vi.mocked(apiGet).mock.calls.find(([path]) => path === samplingPath)![2]!;
+    for (const endpoint of ['budgets', 'prompts', 'experiments', 'samples']) responses[`${base}/${endpoint}?knowledge_base_id=kb-2`] = [];
+    const newPath = `${base}/sampling?knowledge_base_id=kb-2`;
+    responses[newPath] = defaultPolicy;
+    view.rerender(<WorkbenchPanel token="test-token" kbId="kb-2"/>);
+    tab('采样标注');
+    expect(oldSignal.aborted).toBe(true);
+    expect(await screen.findByText(/未获取到当前知识库的完整采样策略/)).toBeVisible();
+    const save = screen.getByRole('button', { name: '保存采样策略' });
+    expect(save).toBeDisabled();
+    responses[newPath] = { ...defaultPolicy, knowledge_base_id: 'kb-2', target_size: 700 };
+    fireEvent.click(screen.getByRole('button', { name: '重试采样策略' }));
+    await waitFor(() => expect(save).toBeEnabled());
+    await act(async () => old.resolve({ ...defaultPolicy, enabled: true, target_size: 240 }));
+    expect(screen.getByText(/目标为 700 条/)).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: '启用采样' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: '启用采样' }));
+    fireEvent.click(save);
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith(`${base}/sampling`, {
+      knowledge_base_id: 'kb-2', enabled: true, target_size: 700, dataset_id: null,
+    }, 'test-token', expect.any(AbortSignal)));
   });
 
   it('默认采样让服务端沿用或创建 mixed 回流集合', async () => {

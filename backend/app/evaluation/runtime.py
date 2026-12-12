@@ -114,8 +114,9 @@ async def resolve_variant(db, base, *, module, parameters, prompt=None, strip_fa
         runtime["llm_fallback"] = None
         runtime["llm_fallbacks"] = None
         runtime["rerank_fallbacks"] = None
-    elif runtime.get("llm_fallback") or runtime.get("llm_fallbacks"):
-        raise ValueError("experiment_requires_fixed_route")
+    else:
+        from app.evaluation.eligibility import validate_fixed_route
+        validate_fixed_route(runtime)
     route_keys = {k for k in base if k.startswith("llm_") or k in {
         "provider_connection_id", "approved_price_quotes"}}
     modules = {}

@@ -73,6 +73,16 @@ class IngestJob(UUIDMixin, TimestampMixin, Base):
     progress_seq: Mapped[int] = mapped_column(default=0, nullable=False)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     attempts: Mapped[int] = mapped_column(default=0)
+    retry_of_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ingest_jobs.id", ondelete="SET NULL"), unique=True
+    )
+    failure_kind: Mapped[str | None] = mapped_column(nullable=True)
+
+    @property
+    def manual_retry_allowed(self) -> bool:
+        return (self.status == "failed" and not self.retryable and self.document_version_id is not None
+                and self.failure_kind in {"exhausted", "enqueue_failed"})
+
     retryable: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

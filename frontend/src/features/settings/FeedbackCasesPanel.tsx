@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,10 @@ import {
   transitionFeedbackCase,
   updateFeedbackCase,
 } from "@/lib/api/domains/feedback-cases";
+import Link from "next/link";
+import { listKnowledgeBases } from "@/lib/api/domains/knowledge-bases";
+import { listDocuments, listDocumentVersions } from "@/lib/api/domains/documents";
+import { applicabilityLabel } from "@/features/workbench/evidence";
 import { listWorkspaceMembers } from "@/lib/api/domains/workspaces";
 import { MessageTraceSummary } from "./message-trace-summary";
 import { ApiError } from "@/lib/api/transport";
@@ -61,6 +65,17 @@ const regressionLabels: Record<FeedbackCase["regression_status"], string> = {
   pending: "检索层已命中，待完整回归",
   passed: "回归通过",
   failed: "回归失败",
+};
+
+const staleReasonLabels: Record<string, string> = {
+  evidence_incomplete: "原回归缺少完整的回答依据",
+  evidence_question_changed: "回归问题已变化",
+  evidence_scope_changed: "原知识库范围已变化",
+  evidence_version_changed: "原回归引用的版本已不再提供服务",
+  evidence_superseded: "原回归引用的制度已被后继制度替代",
+  evidence_not_effective: "原回归引用的制度尚未生效",
+  evidence_expired: "原回归引用的制度已过期",
+  case_changed_during_regression: "回归过程中受理单已变化",
 };
 
 const questionSourceLabels: Record<RegressionQuestionSource, string> = {
@@ -116,13 +131,25 @@ type Props = {
   onNotice: (message: string) => void;
 };
 
-export function FeedbackCasesPanel({ token, workspaceId, onError, onNotice }: Props) {
+const PAGE_SIZE = 50;
+
+export function FeedbackCasesPanel(props: Props) {
+  return <FeedbackQueue key={props.workspaceId} {...props} />;
+}
+
+function FeedbackQueue({ token, workspaceId, onError, onNotice }: Props) {
   const queryClient = useQueryClient();
+  const dirtyRef = useRef(false);
+  const allowSwitch = () => !dirtyRef.current || window.confirm("受理单还有未保存的修改，确定放弃并切换吗？");
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string>("");
   const casesQuery = useQuery({
-    queryKey: ["workspace", "feedback-cases", workspaceId, statusFilter],
-    queryFn: () => listFeedbackCases(token, workspaceId, statusFilter ? { status: statusFilter } : {}),
+    queryKey: ["workspace", "feedback-cases", workspaceId, statusFilter, page],
+    // The API returns an array without a total. Look ahead one row, never skip it.
+    queryFn: ({ signal }) => listFeedbackCases(token, workspaceId, {
+      status: statusFilter || undefined, limit: PAGE_SIZE + 1, offset: page * PAGE_SIZE,
+    }, signal),
     enabled: Boolean(token && workspaceId),
     retry: false,
   });
@@ -132,20 +159,25 @@ export function FeedbackCasesPanel({ token, workspaceId, onError, onNotice }: Pr
     enabled: Boolean(token && workspaceId),
     retry: false,
   });
-  const cases = useMemo(() => casesQuery.data ?? [], [casesQuery.data]);
+  const cases = casesQuery.data?.slice(0, PAGE_SIZE) ?? [];
+  const hasNext = (casesQuery.data?.length ?? 0) > PAGE_SIZE;
   const selected = cases.find((item) => item.id === selectedId) ?? null;
+
+  function changePage(nextPage: number, status = statusFilter) {
+    if (!allowSwitch()) return;
+    setPage(nextPage);
+    setStatusFilter(status);
+    setSelectedId("");
+    dirtyRef.current = false;
+  }
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["workspace", "feedback-cases", workspaceId] });
   }
 
   if (casesQuery.isLoading) return <Skeleton className="h-40 w-full" />;
-  if (casesQuery.error) {
-    // Plain members have no queue to see; the section simply stays absent.
-    if (casesQuery.error instanceof ApiError && casesQuery.error.status === 403) return null;
-    const message = casesQuery.error instanceof Error ? casesQuery.error.message : "";
-    return <Alert variant="error">{message || "反馈受理列表加载失败"}</Alert>;
-  }
+  // Plain members have no queue to see; the section simply stays absent.
+  if (casesQuery.error instanceof ApiError && casesQuery.error.status === 403) return null;
 
   return (
     <section aria-labelledby="feedback-cases-heading" className="min-w-0 space-y-4">
@@ -154,17 +186,25 @@ export function FeedbackCasesPanel({ token, workspaceId, onError, onNotice }: Pr
           <h2 id="feedback-cases-heading" className="text-base font-semibold text-slate-950">反馈受理</h2>
           <p className="mt-1 text-sm text-slate-600">用户报告的未解决问题。受理人只看到被报告的那一轮问答，看不到整段会话；回归通过后才能标记已解决，报告人会在会话里看到回告。</p>
         </div>
-        <Select label="状态" containerClassName="w-full sm:w-44" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setSelectedId(""); }}>
+        <Select label="状态" containerClassName="w-full sm:w-44" value={statusFilter} onChange={(event) => changePage(0, event.target.value)}>
           <option value="">全部</option>
           {(Object.keys(statusLabels) as FeedbackCaseStatus[]).map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
         </Select>
       </div>
-      {cases.length === 0 ? <p className="rounded-lg border border-slate-200 bg-white py-6 text-center text-sm text-slate-500">没有符合条件的受理单。</p> : (
+      {casesQuery.error && <Alert variant="error">{casesQuery.error.message || "反馈受理列表加载失败"} <Button size="sm" variant="ghost" onClick={() => void casesQuery.refetch()}>重试加载受理单</Button></Alert>}
+      {(page > 0 || hasNext) && <nav aria-label="受理单分页" className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm text-slate-600" aria-live="polite">第 {page + 1} 页</span>
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => changePage(page - 1)}>上一页</Button>
+          <Button size="sm" variant="secondary" disabled={!hasNext} onClick={() => changePage(page + 1)}>下一页</Button>
+        </div>
+      </nav>}
+      {cases.length === 0 ? !casesQuery.error && <p className="rounded-lg border border-slate-200 bg-white py-6 text-center text-sm text-slate-500">{page ? "本页已无受理单，请返回上一页。" : "没有符合条件的受理单。"}</p> : (
         <div className="space-y-4">
           <ul aria-label="受理单列表" className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
             {cases.map((item) => (
               <li key={item.id}>
-                <button type="button" onClick={() => setSelectedId(item.id)} className={`flex w-full min-w-0 flex-col gap-1 px-4 py-3 text-left transition-colors [overflow-wrap:anywhere] focus-visible:-outline-offset-2 ${item.id === selectedId ? "bg-brand-50/80" : "hover:bg-slate-50"}`}>
+                <button type="button" onClick={() => { if (item.id !== selectedId && allowSwitch()) setSelectedId(item.id); }} className={`flex w-full min-w-0 flex-col gap-1 px-4 py-3 text-left transition-colors [overflow-wrap:anywhere] focus-visible:-outline-offset-2 ${item.id === selectedId ? "bg-brand-50/80" : "hover:bg-slate-50"}`}>
                   <span className="flex flex-wrap items-center justify-between gap-2"><StatusBadge variant={statusVariants[item.status]}>{statusLabels[item.status]}</StatusBadge><span className="text-xs text-slate-500">{categoryLabels[item.category] ?? item.category}</span></span>
                   <span className="line-clamp-2 text-sm text-slate-950">{item.question_text || "（问题不可用）"}</span>
                   <span className="text-xs text-slate-500">{reasonLabels[item.reporter_reason] ?? item.reporter_reason} · {new Date(item.created_at).toLocaleString("zh-CN")}</span>
@@ -175,6 +215,7 @@ export function FeedbackCasesPanel({ token, workspaceId, onError, onNotice }: Pr
           {selected ? (
             <FeedbackCaseDetail
               key={selected.id}
+              dirtyRef={dirtyRef}
               token={token}
               feedbackCase={selected}
               members={membersQuery.data ?? []}
@@ -200,9 +241,10 @@ const transitionActions: Record<FeedbackCaseStatus, Array<{ status: FeedbackCase
   dismissed: [],
 };
 
-function FeedbackCaseDetail({ token, feedbackCase, members, onChanged, onError, onNotice }: {
+function FeedbackCaseDetail({ dirtyRef, token, feedbackCase, members, onChanged, onError, onNotice }: {
   token: string;
   feedbackCase: FeedbackCase;
+  dirtyRef: { current: boolean };
   members: WorkspaceMember[];
   onChanged: () => Promise<void>;
   onError: (message: string) => void;
@@ -221,7 +263,42 @@ function FeedbackCaseDetail({ token, feedbackCase, members, onChanged, onError, 
   // case and survive the refetches that every action triggers.
 
   const handlers = members.filter((member) => member.role === "owner" || member.role === "admin");
-  const canResolve = feedbackCase.regression_status === "passed";
+  const scope = feedbackCase.scope_knowledge_base_ids.length ? feedbackCase.scope_knowledge_base_ids :
+    feedbackCase.knowledge_base_id ? [feedbackCase.knowledge_base_id] : [];
+  const bases = useQuery({
+    queryKey: ["feedback-bases", feedbackCase.workspace_id],
+    queryFn: ({ signal }) => listKnowledgeBases(token, { workspaceId: feedbackCase.workspace_id, status: "active" }, signal),
+    enabled: !readOnly, retry: false,
+  });
+  const available = (bases.data ?? []).filter(b => scope.includes(b.id));
+  const [chosenBase, setChosenBase] = useState("");
+  const [chosenDoc, setChosenDoc] = useState(feedbackCase.linked_document_id ?? "");
+  const [evalBase, setEvalBase] = useState("");
+  const linkedBase = feedbackCase.linked_document_knowledge_base_id ?? feedbackCase.citations?.find(c => c.document_id === feedbackCase.linked_document_id)?.knowledge_base_id;
+  const kb = chosenBase || linkedBase || (available.length === 1 ? available[0].id : "");
+  const docs = useQuery({
+    queryKey: ["feedback-documents", kb], queryFn: () => listDocuments(token, kb),
+    enabled: !!kb && !readOnly && available.some(b => b.id === kb), retry: false,
+  });
+  const selectedDoc = docs.data?.find(d => d.id === chosenDoc);
+  const versions = useQuery({
+    queryKey: ["feedback-versions", chosenDoc], queryFn: () => listDocumentVersions(token, chosenDoc),
+    enabled: !!selectedDoc && !readOnly, retry: false,
+  });
+  const fixBase = linkedVersion ? (selectedDoc ? kb : linkedBase) : "";
+  const target = feedbackCase.linked_eval_knowledge_base_id || fixBase || evalBase ||
+    (scope.length === 1 ? scope[0] : "");
+  const choosingVersion = !!chosenDoc && !linkedVersion && chosenDoc !== feedbackCase.linked_document_id;
+  const evidenceDirty = choosingVersion || linkedVersion !== (feedbackCase.linked_document_version_id ?? "") ||
+    regressionQuestion.trim() !== feedbackCase.regression_question;
+  const closed = feedbackCase.status === "resolved" || feedbackCase.status === "dismissed";
+  const hasChanges = evidenceDirty || (!closed && !!dismissReason.trim()) || note !== feedbackCase.handler_note || reply !== feedbackCase.user_visible_reply ||
+    category !== feedbackCase.category || assignee !== (feedbackCase.assignee_id ?? "");
+  useEffect(() => {
+    dirtyRef.current = hasChanges;
+    return () => { dirtyRef.current = false; };
+  }, [dirtyRef, hasChanges]);
+  const canResolve = !evidenceDirty && feedbackCase.regression_status === "passed";
   const needsQuestion = feedbackCase.regression_question_source === "needs_completion";
 
   async function run(label: string, action: () => Promise<unknown>, success: string) {
@@ -232,15 +309,14 @@ function FeedbackCaseDetail({ token, feedbackCase, members, onChanged, onError, 
       onNotice(success);
       await onChanged();
     } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 409) await onChanged();
       onError(friendlyError(reason, `${label}失败`));
     } finally {
       setBusy("");
     }
   }
 
-  const closed = feedbackCase.status === "resolved" || feedbackCase.status === "dismissed";
-
-  function save() {
+  function save(regress = false) {
     // Only what changed: an unchanged field is neither re-validated (a since
     // demoted assignee) nor re-audited.
     const payload: Parameters<typeof updateFeedbackCase>[2] = {};
@@ -254,7 +330,18 @@ function FeedbackCaseDetail({ token, feedbackCase, members, onChanged, onError, 
       onNotice("没有需要保存的改动。");
       return Promise.resolve();
     }
-    return run("保存", () => updateFeedbackCase(token, feedbackCase.id, payload), "受理单已保存。");
+    return run("保存", async () => {
+      const saved = await updateFeedbackCase(token, feedbackCase.id, payload);
+      setNote(saved.handler_note);
+      setReply(saved.user_visible_reply);
+      setRegressionQuestion(saved.regression_question);
+      setChosenDoc(saved.linked_document_id ?? "");
+      setLinkedVersion(saved.linked_document_version_id ?? "");
+      if (regress) {
+        await onChanged();
+        await runFeedbackCaseRegression(token, saved.id, "answer");
+      }
+    }, regress ? "已保存并完成回归。" : "受理单已保存。");
   }
 
   function transition(status: FeedbackCaseStatus) {
@@ -273,8 +360,8 @@ function FeedbackCaseDetail({ token, feedbackCase, members, onChanged, onError, 
     );
   }
 
-  const detail = feedbackCase.regression_detail as { verification_status?: string; linked_version_cited?: boolean; linked_version_hit?: boolean; candidate_count?: number } | null;
-  const regressionBlocked = Boolean(busy) || closed || needsQuestion;
+  const detail = feedbackCase.regression_detail as { stale_reason?: string; verification_status?: string; linked_version_cited?: boolean; linked_version_hit?: boolean; candidate_count?: number } | null;
+  const regressionBlocked = Boolean(busy) || closed || needsQuestion || evidenceDirty;
 
   return (
     <article aria-label="受理单详情" className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
@@ -284,6 +371,9 @@ function FeedbackCaseDetail({ token, feedbackCase, members, onChanged, onError, 
         {feedbackCase.fix_changed_reason ? <StatusBadge variant="warning">修复内容已变更</StatusBadge> : null}
         {readOnly ? <span className="text-xs text-slate-500">知识库 owner 只读视图</span> : null}
       </header>
+      {detail?.stale_reason && <p className="text-sm text-amber-800">
+        {staleReasonLabels[detail.stale_reason] ?? "原回归依据已失效"}，请核对后重新回归。
+      </p>}
       {feedbackCase.fix_changed_reason ? <p className="text-xs text-slate-600">{fixChangedLabels[feedbackCase.fix_changed_reason]}{feedbackCase.fix_changed_at ? `（${new Date(feedbackCase.fix_changed_at).toLocaleString("zh-CN")}）` : ""}{feedbackCase.status === "resolved" ? "。受理单不会自动重开，如需复核请重新处理。" : "，之前的回归结果已清空，需要重新回归。"}</p> : null}
 
       <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
@@ -311,17 +401,41 @@ function FeedbackCaseDetail({ token, feedbackCase, members, onChanged, onError, 
               <option value="">未指派</option>
               {handlers.map((member) => <option key={member.user_id} value={member.user_id}>{member.display_name || member.email}</option>)}
             </Select>
-            <Input containerClassName="sm:col-span-2" label="修复文档版本编号（不低于此版本）" value={linkedVersion} disabled={closed} onChange={(event) => setLinkedVersion(event.target.value)} placeholder="发布修正版本后填入对应版本编号" helperText={`回归要求新答案引用该文档的此版本或更新版本${feedbackCase.linked_min_version_no ? `（当前下限 v${feedbackCase.linked_min_version_no}）` : ""}；更换版本会清空已有回归结果。`} />
+            <Select label="修复知识库" value={kb} disabled={closed || !!busy} onChange={event => {
+              setChosenBase(event.target.value); setChosenDoc(""); setEvalBase(""); setLinkedVersion("");
+            }}>
+              <option value="">选择知识库</option>
+              {available.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>
+            <Select label="修复文档" value={chosenDoc} disabled={closed || !kb || !!busy} onChange={event => { setChosenDoc(event.target.value); setLinkedVersion(""); }}>
+              <option value="">选择文档</option>
+              {docs.data?.map(d => <option key={d.id} value={d.id}>{d.filename} · {applicabilityLabel(d.applicability?.status ?? "unspecified")}</option>)}
+            </Select>
+            <Select label="修复版本下限" value={linkedVersion} disabled={closed || !!busy} onChange={event => setLinkedVersion(event.target.value)}>
+              <option value="">不关联修复版本</option>
+              {linkedVersion && !versions.data?.some(v => v.id === linkedVersion) &&
+                <option value={linkedVersion}>原关联版本 v{feedbackCase.linked_min_version_no}</option>}
+              {versions.data?.filter(v => !["rejected", "superseded"].includes(v.publish_status)).map(v =>
+                <option key={v.id} value={v.id}>v{v.version_no} · {v.is_current ? "现行" : v.publish_status === "pending" ? "待发布" : v.published_at ? "历史" : "候选"}{v.published_at ? " · " + new Date(v.published_at).toLocaleDateString("zh-CN") : ""}</option>)}
+            </Select>
+            <p className="text-xs text-slate-600">{choosingVersion && "请选择修复版本，或清空文档选择。"}答案需引用此版本或更新的有效版本。候选版本发布前无法通过回归。</p>
+            {(bases.error || docs.error || versions.error) && <Alert variant="error">无法加载部分修复资料，请检查权限后刷新。</Alert>}
+            {scope.length > 1 && <Select label="评测题所属知识库" value={target} disabled={!!feedbackCase.linked_eval_question_id || !!fixBase} onChange={event => setEvalBase(event.target.value)}>
+              <option value="">选择评测题所属知识库</option>
+              {available.filter(b => ["owner","write"].includes(b.current_user_permission ?? "")).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>}
             <Textarea containerClassName="sm:col-span-2" label="回归问题" value={regressionQuestion} disabled={closed} onChange={(event) => setRegressionQuestion(event.target.value)} rows={2} placeholder={needsQuestion ? "把追问补全成一句能单独提问的问题，例如“海外出差的住宿报销标准是什么？”" : undefined} helperText="回归和转为评测问题都用这句话单独提问，不带会话上下文；修改后会清空已有回归结果。" />
             <Textarea containerClassName="sm:col-span-2" label="处理备注（内部）" value={note} onChange={(event) => setNote(event.target.value)} rows={3} />
             <Textarea containerClassName="sm:col-span-2" label="给报告人的回告" value={reply} onChange={(event) => setReply(event.target.value)} rows={3} helperText="报告人会在自己的会话里看到这段话。" />
           </section>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void save()}>保存</Button>
+            <Button type="button" size="sm" variant="secondary" disabled={Boolean(busy) || choosingVersion || (evidenceDirty && !regressionQuestion.trim())} onClick={() => void save()}>保存</Button>
+            {evidenceDirty && !closed && <Button type="button" size="sm" disabled={!!busy || choosingVersion || !regressionQuestion.trim()} onClick={() => void save(true)}>保存并回归</Button>}
             <Button type="button" size="sm" variant="secondary" disabled={regressionBlocked} title={needsQuestion ? "先补全回归问题" : undefined} onClick={() => void run("回归", () => runFeedbackCaseRegression(token, feedbackCase.id, "answer"), "回归已完成。")}>用回归问题回归</Button>
             <Button type="button" size="sm" variant="secondary" disabled={regressionBlocked} onClick={() => void run("检索层回归", () => runFeedbackCaseRegression(token, feedbackCase.id, "retrieval"), "检索层回归已完成，标记已解决仍需完整回归通过。")}>只检索不生成</Button>
-            <Button type="button" size="sm" variant="secondary" disabled={Boolean(busy) || needsQuestion || Boolean(feedbackCase.linked_eval_question_id)} onClick={() => void run("转为评测问题", () => createFeedbackCaseEvalQuestion(token, feedbackCase.id), "已加入待复核评测问题。")}>{feedbackCase.linked_eval_question_id ? "已转为评测问题" : "转为评测问题"}</Button>
+            <Button type="button" size="sm" variant="secondary" disabled={Boolean(busy) || needsQuestion || evidenceDirty || !target || Boolean(feedbackCase.linked_eval_question_id)} onClick={() => void run("转为评测问题", () => createFeedbackCaseEvalQuestion(token, feedbackCase.id, target), "已加入待复核评测问题。")}>{feedbackCase.linked_eval_question_id ? "已转为评测问题" : "转为评测问题"}</Button>
           </div>
+          {feedbackCase.linked_eval_question_id && target && <Link href={`/eval?kb=${target}&mode=legacy&question=${feedbackCase.linked_eval_question_id}`} className="text-sm text-brand-700">查看关联评测题</Link>}
           {transitionActions[feedbackCase.status].length > 0 ? (
             <div className="space-y-2 border-t border-slate-200 pt-3">
               {transitionActions[feedbackCase.status].some((action) => action.status === "dismissed") ? <Input label="驳回原因" value={dismissReason} onChange={(event) => setDismissReason(event.target.value)} placeholder="例如：重复报告" /> : null}

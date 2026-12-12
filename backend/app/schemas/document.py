@@ -121,6 +121,9 @@ class IngestJobOut(BaseModel):
     progress_seq: int = 0
     heartbeat_at: datetime | None = None
     retryable: bool = False
+    failure_kind: str | None = None
+    retry_of_id: uuid.UUID | None = None
+    manual_retry_allowed: bool = False
     error: str | None
     attempts: int
     created_at: datetime

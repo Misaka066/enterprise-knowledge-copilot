@@ -19,6 +19,8 @@ from app.api_errors import api_error
 from app.db import get_db
 from app.deps import get_current_user, require_kb_ai_consume, require_kb_permission
 from app.models.conversation import MessageTrace
+from app.models.document import Document, DocumentVersion
+from app.models.eval import EvalQuestion
 from app.models.feedback import FeedbackCase
 from app.models.knowledge_base import KnowledgeBase
 from app.models.permission import Permission
@@ -55,6 +57,8 @@ from app.services.settings_service import get_effective_settings
 from app.services.workspace_service import MANAGE_ROLES
 from app.services.workspace_ai_policy import resolve_workspace_runtime_settings
 
+from app.services.public_diagnostics import public_payload
+
 router = APIRouter()
 # Regression re-asks through the same engine as chat, without a conversation.
 regression_engine = RagExecutionEngine()
@@ -70,6 +74,17 @@ _VALIDATION_CODES = frozenset(
 )
 _CASE_ERROR_MESSAGES = {
     "invalid_transition": "受理单当前状态不能进入目标状态。",
+    "linked_version_not_in_scope": "修复版本不属于原问题可用范围，或已被拒绝、替代。",
+    "eval_target_mismatch": "目标知识库与修复文档或已关联的评测题不一致。",
+    "regression_superseded": "受理单或资料已变化，本次结果未采用，请刷新后重新回归。",
+    "regression_evidence_changed": "原回归依据不完整、已失效或被替代，请重新回归。",
+    "evidence_incomplete": "未记录完整的回答回归依据，请重新回归。",
+    "evidence_question_changed": "回归问题已变化，请重新回归。",
+    "evidence_scope_changed": "原知识库范围已变化，请核对后重新回归。",
+    "evidence_version_changed": "回归引用的版本已不再提供服务，请重新回归。",
+    "evidence_superseded": "回归引用的制度已被后继制度替代，请重新回归。",
+    "evidence_not_effective": "回归引用的制度尚未生效，请在生效后重新回归。",
+    "evidence_expired": "回归引用的制度已过期，请更新依据后重新回归。",
     "regression_required": "回归尚未通过，不能标记为已解决。",
     "dismiss_reason_required": "驳回受理单必须填写原因。",
     "invalid_category": "不支持的问题类别。",
@@ -95,6 +110,16 @@ def _case_error(exc: InvalidFeedbackCaseTransition) -> HTTPException:
         if code in _VALIDATION_CODES
         else status.HTTP_409_CONFLICT
     )
+    if exc.stale_reason:
+        return api_error(
+            http_status,
+            code,
+            _CASE_ERROR_MESSAGES.get(
+                exc.stale_reason,
+                _CASE_ERROR_MESSAGES.get(code, "原回归依据已失效，请重新回归。"),
+            ),
+            stale_reason=exc.stale_reason,
+        )
     return api_error(http_status, code, _CASE_ERROR_MESSAGES.get(code, "受理单操作无效。"))
 
 
@@ -189,7 +214,7 @@ async def _load_case(db: AsyncSession, case_id: uuid.UUID, user: User) -> tuple[
     )
 
 
-async def _load_handler_case(db: AsyncSession, case_id: uuid.UUID, user: User) -> FeedbackCase:
+async def _load_handler_case(db: AsyncSession, case_id: uuid.UUID, user: User, *, lock=True) -> FeedbackCase:
     case, role = await _load_case(db, case_id, user)
     if role != "handler":
         raise api_error(
@@ -197,6 +222,8 @@ async def _load_handler_case(db: AsyncSession, case_id: uuid.UUID, user: User) -
             "feedback_case_handler_required",
             "知识库 owner 只能查看受理单，处理需要工作区 owner/admin 或平台管理员。",
         )
+    if lock and isinstance(db, AsyncSession):
+        await db.refresh(case, with_for_update=True)
     return case
 
 
@@ -237,9 +264,27 @@ async def list_feedback_cases(
             | FeedbackCase.scope_knowledge_base_ids.has_any(cast(array(owned_ids), ARRAY(Text)))
         )
     rows = await db.scalars(
-        stmt.order_by(FeedbackCase.created_at.desc()).offset(offset).limit(limit)
+        stmt.order_by(FeedbackCase.created_at.desc(), FeedbackCase.id.desc()).offset(offset).limit(limit)
     )
-    return [_out(case, role) for case in rows]
+    return await _with_link_targets(db, list(rows), role)
+
+
+async def _with_link_targets(db, cases, role):
+    # A fix can target a document the original answer never cited.
+    items = [_out(case, role) for case in cases]
+    if role != "handler":
+        return items
+    for model, field, target in (
+        (Document, "linked_document_id", "linked_document_knowledge_base_id"),
+        (EvalQuestion, "linked_eval_question_id", "linked_eval_knowledge_base_id"),
+    ):
+        ids = {getattr(item, field) for item in items} - {None}
+        if ids:
+            mapping = dict((await db.execute(select(model.id, model.knowledge_base_id)
+                                            .where(model.id.in_(ids)))).all())
+            for item in items:
+                setattr(item, target, mapping.get(getattr(item, field)))
+    return items
 
 
 @router.get("/feedback-cases/{case_id}", response_model=FeedbackCaseOut)
@@ -249,7 +294,7 @@ async def get_feedback_case(
     db: AsyncSession = Depends(get_db),
 ) -> FeedbackCaseOut:
     case, role = await _load_case(db, case_id, user)
-    return _out(case, role)
+    return (await _with_link_targets(db, [case], role))[0]
 
 
 @router.get("/feedback-cases/{case_id}/trace", response_model=MessageTraceOut)
@@ -257,18 +302,23 @@ async def get_feedback_case_trace(
     case_id: uuid.UUID,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> MessageTrace:
+) -> MessageTraceOut:
     """G-11: a handler reads the reported answer's trace through the case,
     without access to the reporter's conversation."""
 
-    case = await _load_handler_case(db, case_id, user)
+    case = await _load_handler_case(db, case_id, user, lock=False)
     trace = (
         await db.scalar(select(MessageTrace).where(MessageTrace.message_id == case.message_id))
         if case.message_id is not None else None
     )
     if trace is None:
         raise api_error(status.HTTP_404_NOT_FOUND, "message_trace_not_found", "这条回答没有可查看的执行记录。")
-    return trace
+    out = MessageTraceOut.model_validate(trace)
+    if user.role == "admin":
+        return out
+    body = public_payload(out.trace)
+    body.pop("calls", None)
+    return out.model_copy(update={"trace": body})
 
 
 @router.patch("/feedback-cases/{case_id}", response_model=FeedbackCaseOut)
@@ -280,13 +330,19 @@ async def update_feedback_case(
 ) -> FeedbackCaseOut:
     case = await _load_handler_case(db, case_id, user)
     fields = {name: getattr(payload, name) for name in payload.model_fields_set}
+    if fields.get("linked_document_version_id"):
+        kb_id = await db.scalar(select(Document.knowledge_base_id).join(DocumentVersion, DocumentVersion.document_id == Document.id).where(
+            DocumentVersion.id == fields["linked_document_version_id"]))
+        if kb_id is None or kb_id not in _case_scope(case):
+            raise _case_error(InvalidFeedbackCaseTransition("linked_version_not_in_scope"))
+        await require_kb_permission(kb_id, user, db)
     try:
         updated = await feedback_case_service.update_case(
             db, case, actor_id=user.id, fields=fields
         )
     except InvalidFeedbackCaseTransition as exc:
         raise _case_error(exc) from exc
-    return _out(updated, "handler")
+    return (await _with_link_targets(db, [updated], "handler"))[0]
 
 
 @router.post("/feedback-cases/{case_id}/transition", response_model=FeedbackCaseOut)
@@ -310,7 +366,7 @@ async def transition_feedback_case(
         )
     except InvalidFeedbackCaseTransition as exc:
         raise _case_error(exc) from exc
-    return _out(updated, "handler")
+    return (await _with_link_targets(db, [updated], "handler"))[0]
 
 
 @router.post("/feedback-cases/{case_id}/regression", response_model=FeedbackCaseOut)
@@ -396,7 +452,7 @@ async def run_feedback_case_regression(
         raise _pricing_configuration_error(exc) from exc
     finally:
         reset_cost_attribution(attribution_token)
-    return _out(updated, "handler")
+    return (await _with_link_targets(db, [updated], "handler"))[0]
 
 
 @router.post(

@@ -1067,7 +1067,7 @@ class ItServiceAgentTest(unittest.IsolatedAsyncioTestCase):
             response = await create_agent_run(
                 kb_id,
                 AgentRunRequest(question="创建 VPN 工单"),
-                context=_context(SimpleNamespace(id=actor_id)),
+                context=_context(SimpleNamespace(id=actor_id, role="user")),
                 db=SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(workspace_id=uuid.uuid4()))),
             )
             self.assertIsInstance(response, StreamingResponse)

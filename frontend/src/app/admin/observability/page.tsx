@@ -46,19 +46,27 @@ function traceStatusLabel(status: string): string {
       return "降级";
     case "failed":
       return "失败";
+    case "processing": return "处理中";
+    case "awaiting_approval": return "待审批";
+    case "cancelled": return "已取消";
+    case "denied": return "已拒绝";
     default:
       return status;
   }
 }
 
-function traceStatusVariant(status: string): "success" | "warning" | "error" | "neutral" {
+function traceStatusVariant(status: string): "success" | "warning" | "error" | "info" | "neutral" {
   switch (status) {
     case "completed":
       return "success";
     case "degraded":
+    case "awaiting_approval":
       return "warning";
     case "failed":
+    case "denied":
       return "error";
+    case "processing":
+      return "info";
     default:
       return "neutral";
   }
@@ -227,7 +235,7 @@ export default function AdminObservabilityPage() {
 
   const overview = summary?.overview;
   const demoRequests = overview?.demo_requests ?? 0;
-  const issuePercent = overview ? `${(overview.issue_rate * 100).toFixed(1)}%` : "—";
+  const issuePercent = overview?.issue_rate != null ? `${(overview.issue_rate * 100).toFixed(1)}%` : "—";
   const openCircuits = summary?.provider_routes.filter((r) => r.circuit.state !== "closed").length ?? 0;
 
   return (
@@ -347,16 +355,16 @@ export default function AdminObservabilityPage() {
         <button
           type="button"
           onClick={() => {
-            setStatusFilter("failed");
-            setOffset(0);
+            resetTraceFilters();
+            setStatusFilter("issues");
           }}
           className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-brand-300 hover:bg-slate-50/50"
         >
           <p className="text-xs font-medium text-slate-500">异常 / 降级率</p>
           <p className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
-            overview && overview.issue_rate >= 0.1
+            overview?.issue_rate != null && overview.issue_rate >= 0.1
               ? "text-red-700"
-              : overview && overview.issue_rate > 0
+              : overview?.issue_rate != null && overview.issue_rate > 0
                 ? "text-amber-700"
                 : "text-emerald-700"
           }`}>
@@ -364,14 +372,15 @@ export default function AdminObservabilityPage() {
           </p>
           <p className="mt-1 text-xs text-slate-500">
             失败 {overview?.failed_count ?? 0} · 降级 {overview?.degraded_count ?? 0}
+            {overview?.issue_denominator != null && ` · 计入 ${overview.issue_denominator} 条`}
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => {
-            setFailoverOnly((prev) => !prev);
-            setOffset(0);
+            resetTraceFilters();
+            setFailoverOnly(!failoverOnly);
           }}
           className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-brand-300 hover:bg-slate-50/50"
         >
@@ -385,6 +394,12 @@ export default function AdminObservabilityPage() {
         </button>
       </section>
 
+      {overview?.status_counts && (
+        <div className="space-y-1 text-xs text-slate-600">
+          <p>问答 ${overview.chat_cost_usd?.toFixed(4)} · 任务 ${overview.agent_cost_usd?.toFixed(4)} · 预留 ${overview.reserved_cost_usd?.toFixed(4)}（未计入总额） · 费用未知 {overview.unknown_agent_cost_count} 条</p>
+          <p>处理中 {overview.status_counts.processing ?? 0} · 待审批 {overview.status_counts.awaiting_approval ?? 0} · 已拒绝 {overview.status_counts.denied ?? 0} · 已取消 {overview.status_counts.cancelled ?? 0} · 缺少问答链路 {overview.missing_trace_count} 条 · 切换未记录 {overview.missing_failover_count} 条</p>
+        </div>
+      )}
       {/* 2x2 Breakdown Grid */}
       <section className="grid gap-4 lg:grid-cols-2" aria-label="阶段与工具观测分析">
         <Card className="p-4">
@@ -586,6 +601,11 @@ export default function AdminObservabilityPage() {
             >
               <option value="all">全部状态</option>
               <option value="completed">正常</option>
+              <option value="issues">失败或降级</option>
+              <option value="processing">处理中</option>
+              <option value="awaiting_approval">待审批</option>
+              <option value="denied">已拒绝</option>
+              <option value="cancelled">已取消</option>
               <option value="degraded">降级</option>
               <option value="failed">失败</option>
             </select>
@@ -685,6 +705,7 @@ export default function AdminObservabilityPage() {
                         <StatusBadge variant={traceStatusVariant(item.status)}>
                           {traceStatusLabel(item.status)}
                         </StatusBadge>
+                        {item.kind === "chat" && item.failover_recorded === false && <span>切换未记录</span>}
                         {item.failover_count > 0 ? (
                           <StatusBadge variant="warning">切换 {item.failover_count}</StatusBadge>
                         ) : null}
@@ -692,6 +713,10 @@ export default function AdminObservabilityPage() {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 font-mono tabular-nums text-slate-800">
                       <span>{formatDurationMs(item.latency_ms)}</span>
+                      <div className="text-xs text-slate-500">
+                        {item.cost_usd == null ? "费用未知" : `$${item.cost_usd.toFixed(4)}`}
+                        {!!item.reserved_cost_usd && ` · 预留 $${item.reserved_cost_usd.toFixed(4)}`}
+                      </div>
                       {item.ttft_ms != null ? (
                         <span className="ml-1 text-[11px] text-slate-400">
                           (TTFT {formatDurationMs(item.ttft_ms)})
@@ -799,14 +824,15 @@ export default function AdminObservabilityPage() {
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-slate-900">任务输入</span>
-                  <StatusBadge variant={agentStatusVariant(detailQuery.data.status)}>
-                    {agentStatusLabel(detailQuery.data.status)}
+                  <StatusBadge variant={agentStatusVariant(detailQuery.data.raw_status ?? detailQuery.data.status)}>
+                    {agentStatusLabel(detailQuery.data.raw_status ?? detailQuery.data.status)}
                   </StatusBadge>
                 </div>
                 <p className="text-slate-700 break-words">{detailQuery.data.input}</p>
                 <p className="text-slate-500">
                   用户：{detailQuery.data.user_email} · 总耗时 {formatDurationMs(detailQuery.data.total_duration_ms)} · 共 {detailQuery.data.steps.length} 步
                 </p>
+                <p>已结算 {detailQuery.data.cost_usd == null ? "未知" : `$${detailQuery.data.cost_usd.toFixed(4)}`} · 预留 ${(detailQuery.data.reserved_cost_usd ?? 0).toFixed(4)}</p>
                 {detailQuery.data.error ? (
                   <p className="text-red-700">错误：{detailQuery.data.error}</p>
                 ) : null}

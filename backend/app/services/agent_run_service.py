@@ -868,7 +868,7 @@ def _summary(run: AgentRun) -> dict[str, Any]:
     if run.status == "completed" and len(run.steps) == 1:
         step = run.steps[0]
         if step.tool_name == "search_knowledge" and step.status == "completed":
-            summary.update(step.result)
+            summary.update({k: v for k, v in step.result.items() if k != "_timing"})
     if run.status == "completed" and run.steps and all(
         step.tool_name in {"get_ticket", "create_ticket", "update_ticket"} and step.status == "completed"
         for step in run.steps

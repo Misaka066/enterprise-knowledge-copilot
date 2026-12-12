@@ -83,6 +83,7 @@ export default function DocumentsPage() {
   const canReview = knowledgeBase?.current_user_permission === "owner";
   const searchParams = useSearchParams();
   const targetDocumentId = searchParams.get("document") ?? "";
+  const targetVersions = searchParams.get("panel") === "versions";
   const targetChunkId = searchParams.get("chunk") ?? "";
   const fileInputRef = useRef<HTMLInputElement>(null);
   const handledTargetKey = useRef("");
@@ -248,7 +249,7 @@ export default function DocumentsPage() {
     }
   }
 
-  async function loadVersions(documentId: string) {
+  const loadVersions = useCallback(async (documentId: string) => {
     if (versionsByDocument[documentId]) return;
     setBusyId(documentId);
     try {
@@ -259,7 +260,7 @@ export default function DocumentsPage() {
     } finally {
       setBusyId("");
     }
-  }
+  }, [token, versionsByDocument]);
 
   const previewVersion = useCallback(async (documentId: string, versionId: string, offset = 0): Promise<boolean> => {
     setBusyId(versionId);
@@ -318,7 +319,7 @@ export default function DocumentsPage() {
   }, [findCandidateVersion, loadPreview, previewVersion]);
 
   useEffect(() => {
-    const targetKey = `${targetDocumentId}:${targetChunkId}`;
+    const targetKey = `${targetDocumentId}:${targetChunkId}:${targetVersions}`;
     if (
       loading
       || handledTargetKey.current === targetKey
@@ -329,6 +330,15 @@ export default function DocumentsPage() {
     const targetDocument = items.find((item) => item.id === targetDocumentId);
     if (!targetDocument) return;
     setExpandedDocumentId(targetDocumentId);
+    if (targetVersions) {
+      setExpandedPanel("versions");
+      void loadVersions(targetDocumentId).then(() => {
+        if (handledTargetKey.current === targetKey) {
+          document.getElementById(`document-${targetDocumentId}`)?.scrollIntoView?.({ block: "start" });
+        }
+      });
+      return;
+    }
     setExpandedPanel("preview");
     void previewDocument(targetDocument, targetChunkId).then((loaded) => {
       if (!loaded || handledTargetKey.current !== targetKey) return;
@@ -338,7 +348,7 @@ export default function DocumentsPage() {
         target?.focus({ preventScroll: true });
       });
     });
-  }, [items, loading, targetChunkId, targetDocumentId, previewDocument]);
+  }, [items, loading, targetChunkId, targetDocumentId, targetVersions, loadVersions, previewDocument]);
 
   async function toggleDetails(documentId: string, panel: "versions" | "preview") {
     if (expandedDocumentId === documentId && expandedPanel === panel) {

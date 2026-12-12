@@ -318,6 +318,9 @@ class RagExecutionEngineTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(completed.verification.supported)
         self.assertEqual([relevant.chunk_id], [c.chunk_id for c in completed.verification.citations])
         self.assertEqual("corrected", completed.execution["path"])
+        stages = completed.turn_trace["stages"]
+        self.assertEqual([1, 2], [s["round"] for s in stages if s["name"] == "verification"])
+        self.assertEqual(["regenerate", "verification", "delivery"], [s["name"] for s in stages[-3:]])
         self.assertEqual(1, completed.execution["corrections"])
         self.assertEqual(7, completed.execution["model_calls"])
         corrective = next(c for c in completed.tool_calls if c.get("args", {}).get("corrective_round") == 1)

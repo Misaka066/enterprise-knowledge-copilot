@@ -6,6 +6,9 @@ import { ApiError } from "@/lib/api/transport";
 import type { FeedbackCase } from "@/lib/api/types";
 
 const api = vi.hoisted(() => ({
+  listKnowledgeBases: vi.fn(),
+  listDocuments: vi.fn(),
+  listDocumentVersions: vi.fn(),
   listFeedbackCases: vi.fn(),
   transitionFeedbackCase: vi.fn(),
   updateFeedbackCase: vi.fn(),
@@ -15,6 +18,10 @@ const api = vi.hoisted(() => ({
   listWorkspaceMembers: vi.fn(),
 }));
 
+vi.mock("@/lib/api/domains/knowledge-bases", () => ({ listKnowledgeBases: api.listKnowledgeBases }));
+vi.mock("@/lib/api/domains/documents", () => ({
+  listDocuments: api.listDocuments, listDocumentVersions: api.listDocumentVersions,
+}));
 vi.mock("@/lib/api/domains/feedback-cases", () => ({
   listFeedbackCases: api.listFeedbackCases,
   transitionFeedbackCase: api.transitionFeedbackCase,
@@ -72,21 +79,80 @@ function feedbackCase(overrides: Partial<FeedbackCase> = {}): FeedbackCase {
 function renderPanel() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onError = vi.fn();
-  render(
+  const panel = (workspaceId: string) => (
     <QueryClientProvider client={queryClient}>
-      <FeedbackCasesPanel token="token" workspaceId="workspace" onError={onError} onNotice={vi.fn()} />
-    </QueryClientProvider>,
+      <FeedbackCasesPanel token="token" workspaceId={workspaceId} onError={onError} onNotice={vi.fn()} />
+    </QueryClientProvider>
   );
-  return { onError };
+  const view = render(panel("workspace"));
+  return { onError, switchWorkspace: (id: string) => view.rerender(panel(id)) };
 }
 
 describe("FeedbackCasesPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    api.listKnowledgeBases.mockResolvedValue([{ id: "kb-1", name: "IT", current_user_permission: "write" }]);
+    api.listDocuments.mockResolvedValue([{ id: "document-1", filename: "VPN 手册" }]);
+    api.listDocumentVersions.mockResolvedValue([{ id: "version-3", version_no: 3, is_current: true }]);
     api.listWorkspaceMembers.mockResolvedValue([
       { user_id: "owner", email: "owner@example.com", display_name: "Owner", role: "owner" },
       { user_id: "member", email: "member@example.com", display_name: "Member", role: "member" },
     ]);
+  });
+
+  it("reaches the 51st filtered case, protects unsaved edits and resets paging on filter changes", async () => {
+    const rows = Array.from({ length: 51 }, (_, i) => feedbackCase({ id: String(i), question_text: `工单 ${i + 1}` }));
+    api.listFeedbackCases.mockImplementation(async (_token, _workspace, { status, limit, offset }) =>
+      status === "fixed" ? rows.slice(offset, offset + limit) : [feedbackCase()]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      renderPanel();
+      fireEvent.change(await screen.findByLabelText("状态"), { target: { value: "fixed" } });
+      expect(await screen.findByText("工单 50")).toBeVisible();
+      expect(screen.queryByText("工单 51")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+      fireEvent.click(await screen.findByText("工单 51"));
+      expect(api.listFeedbackCases).toHaveBeenLastCalledWith("token", "workspace",
+        { status: "fixed", limit: 51, offset: 50 }, expect.any(AbortSignal));
+      expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+      expect(screen.getByLabelText("状态")).toHaveValue("fixed");
+      const note = screen.getByLabelText("处理备注（内部）");
+      fireEvent.change(note, { target: { value: "未保存备注" } });
+      fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+      fireEvent.change(screen.getByLabelText("状态"), { target: { value: "" } });
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(screen.getByLabelText("处理备注（内部）")).toHaveValue("未保存备注");
+      expect(screen.getByLabelText("状态")).toHaveValue("fixed");
+      confirm.mockReturnValue(true);
+      fireEvent.change(screen.getByLabelText("状态"), { target: { value: "" } });
+      await screen.findByText("VPN 首次接入需要哪些步骤？");
+      expect(screen.queryByRole("article", { name: "受理单详情" })).not.toBeInTheDocument();
+      expect(api.listFeedbackCases).toHaveBeenLastCalledWith("token", "workspace",
+        expect.objectContaining({ offset: 0 }), expect.any(AbortSignal));
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it("keeps a way back from an empty or failed later page and starts another workspace on page one", async () => {
+    const rows = Array.from({ length: 51 }, (_, i) => feedbackCase({ id: String(i), question_text: `问题 ${i + 1}` }));
+    api.listFeedbackCases.mockResolvedValueOnce(rows).mockRejectedValueOnce(new Error("暂时不可用"))
+      .mockResolvedValueOnce([]).mockResolvedValueOnce(rows).mockResolvedValueOnce([rows[50]])
+      .mockResolvedValue([feedbackCase({ workspace_id: "other" })]);
+    const { switchWorkspace } = renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "下一页" }));
+    fireEvent.click(await screen.findByRole("button", { name: "重试加载受理单" }));
+    expect(await screen.findByText(/本页已无受理单/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+    await screen.findByText("问题 1");
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    fireEvent.click(await screen.findByText("问题 51"));
+    switchWorkspace("other");
+    await screen.findByText("VPN 首次接入需要哪些步骤？");
+    expect(screen.queryByRole("article", { name: "受理单详情" })).not.toBeInTheDocument();
+    expect(api.listFeedbackCases).toHaveBeenLastCalledWith("token", "other",
+      expect.objectContaining({ offset: 0 }), expect.any(AbortSignal));
   });
 
   it("shows only the reported turn and blocks resolving until the regression passed", async () => {
@@ -106,6 +172,16 @@ describe("FeedbackCasesPanel", () => {
     const assignee = screen.getByLabelText("负责人");
     expect(assignee).toHaveTextContent("Owner");
     expect(assignee).not.toHaveTextContent("Member");
+  });
+
+  it("shows why previously passing evidence has expired after refresh", async () => {
+    api.listFeedbackCases.mockResolvedValue([feedbackCase({
+      regression_status: "not_run", regression_detail: { stale: true, stale_reason: "evidence_expired" },
+    })]);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /VPN 首次接入需要哪些步骤/ }));
+    expect(screen.getByText(/原回归引用的制度已过期/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "标记已解决并回告" })).toBeDisabled();
   });
 
   it("resolves with the reply once the regression passed", async () => {
@@ -198,6 +274,66 @@ describe("FeedbackCasesPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /VPN 首次接入需要哪些步骤/ }));
     expect(screen.getByText("修复内容已变更")).toBeInTheDocument();
     expect(screen.getByText(/修复文档已发布新版本/)).toHaveTextContent("不会自动重开");
+  });
+
+  it("requires saving changed evidence before running or resolving", async () => {
+    const row = feedbackCase({ regression_status: "passed" });
+    api.listFeedbackCases.mockResolvedValue([row]);
+    api.updateFeedbackCase.mockResolvedValue({ ...row, linked_document_version_id: "version-3" });
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /VPN 首次接入需要哪些步骤/ }));
+    await screen.findByRole("option", { name: /v3 · 现行/ });
+    fireEvent.change(screen.getByLabelText("修复版本下限"), { target: { value: "version-3" } });
+    expect(screen.getByRole("button", { name: "标记已解决并回告" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "用回归问题回归" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "保存并回归" }));
+    await waitFor(() => expect(api.runFeedbackCaseRegression).toHaveBeenCalledWith("token", row.id, "answer"));
+    expect(api.updateFeedbackCase).toHaveBeenCalledWith("token", row.id, { linked_document_version_id: "version-3" });
+    expect(api.updateFeedbackCase.mock.invocationCallOrder[0]).toBeLessThan(api.runFeedbackCaseRegression.mock.invocationCallOrder[0]);
+  });
+
+  it("clears chosenDoc when unlinking fix version so actions stay unlocked", async () => {
+    let current = feedbackCase({ status: "fixed", regression_status: "passed" });
+    const other = feedbackCase({ id: "case-2", question_text: "另一条工单" });
+    api.listFeedbackCases.mockImplementation(async () => [current, other]);
+    api.updateFeedbackCase.mockImplementation(async () => {
+      current = {
+        ...current,
+        linked_document_id: null,
+        linked_document_version_id: null,
+        linked_min_version_no: null,
+        linked_document_knowledge_base_id: null,
+      };
+      return current;
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      renderPanel();
+      fireEvent.click(await screen.findByRole("button", { name: /VPN 首次接入需要哪些步骤/ }));
+      await screen.findByRole("option", { name: /v3 · 现行/ });
+      fireEvent.change(screen.getByLabelText("修复版本下限"), { target: { value: "" } });
+      fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+      await waitFor(() => expect(api.updateFeedbackCase).toHaveBeenCalledWith("token", current.id, {
+        linked_document_version_id: null,
+      }));
+      await waitFor(() => expect(screen.getByLabelText("修复文档")).toHaveValue(""));
+      expect(screen.queryByText(/请选择修复版本，或清空文档选择/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "用回归问题回归" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "标记已解决并回告" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: /另一条工单/ }));
+      expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it("opens a linked question in its actual knowledge base even for a multi-base case", async () => {
+    api.listFeedbackCases.mockResolvedValue([feedbackCase({ scope_knowledge_base_ids: ["kb-1", "kb-2"],
+      linked_eval_question_id: "question-9", linked_eval_knowledge_base_id: "kb-2" })]);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /VPN 首次接入需要哪些步骤/ }));
+    expect(screen.getByRole("link", { name: "查看关联评测题" })).toHaveAttribute("href", "/eval?kb=kb-2&mode=legacy&question=question-9");
   });
 
   it("keeps knowledge-base owners read only", async () => {

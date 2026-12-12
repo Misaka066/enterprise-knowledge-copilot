@@ -235,6 +235,7 @@ async def list_assets(
     governance_only: bool = False,
     facet: str = "all",
 ) -> list[dict]:
+    day = business_today()
     stmt = select(Document, KnowledgeBase.name).join(KnowledgeBase).where(Document.knowledge_base_id.in_(scope))
     latest_version = aliased(DocumentVersion)
     latest_id = (select(DocumentVersion.id).where(DocumentVersion.document_id == Document.id)
@@ -247,21 +248,26 @@ async def list_assets(
         if conflict_ids is None:
             candidates = (await db.execute(select(Document.id, Document.knowledge_base_id, Document.filename)
                 .where(Document.knowledge_base_id.in_(scope), Document.current_version_id.isnot(None),
-                       applicable_condition(business_today())))).all()
+                       applicable_condition(day)))).all()
             conflict_ids = list(possible_conflicts(list(candidates)))
         return conflict_ids
 
-    joined_latest = False
+    pending = exists(select(DocumentVersion.id).where(
+        DocumentVersion.document_id == Document.id, DocumentVersion.publish_status == "pending"))
+    if facet == "publication":
+        stmt = stmt.where(pending)
+    if facet == "non_applicable":
+        # SQL mirror of the overview's expired/not-yet-effective/superseded statuses.
+        stmt = stmt.where(~applicable_condition(day))
     if governance_only or facet == "candidate":
         c_ids = await _get_conflict_ids()
         stmt = stmt.outerjoin(latest_version, latest_version.id == latest_id)
-        joined_latest = True
         governance_cond = or_(
             Document.status == "failed",
             Document.id.in_(c_ids),
             latest_version.quality_status.in_(["degraded", "failed"]),
             latest_version.review_status == "pending",
-            latest_version.publish_status == "pending",
+            pending,
             latest_version.index_status == "failed",
             latest_version.duplicate_of_version_id.isnot(None),
         )
@@ -295,13 +301,12 @@ async def list_assets(
         stmt = stmt.where(Document.id.in_(eval_doc_ids))
     if q.strip():
         stmt = stmt.where(Document.filename.ilike(f"%{q.strip()}%"))
-    _ = joined_latest
     rows = (await db.execute(stmt.order_by(Document.updated_at.desc(), Document.id).limit(limit).offset(offset))).all()
     documents = [row[0] for row in rows]
     if not documents:
         return []
-    described = await describe_documents(db, documents)
-    conflicts = await served_conflicts(db, documents)
+    described = await describe_documents(db, documents, today=day)
+    conflicts = await served_conflicts(db, documents, today=day)
     for d in documents:
         a = described[d.id]
         d.__dict__["applicability"] = DocumentApplicabilityOut(
@@ -311,7 +316,10 @@ async def list_assets(
     version_rows = list(await db.scalars(select(DocumentVersion).where(DocumentVersion.document_id.in_([d.id for d in documents]))))
     by_id = {v.id: v for v in version_rows}
     latest = {}
+    pending_versions = {}
     for version in version_rows:
+        if version.publish_status == "pending":
+            pending_versions.setdefault(version.document_id, []).append(version.version_no)
         if version.document_id not in latest or latest[version.document_id].version_no < version.version_no:
             latest[version.document_id] = version
     feedback_counts = dict((await db.execute(select(FeedbackCase.linked_document_id, func.count()).where(
@@ -332,6 +340,8 @@ async def list_assets(
                     reasons.append(f"{key}:{getattr(v, key)}")
             if v.duplicate_of_version_id:
                 reasons.append("duplicate")
+        if document.id in pending_versions and "publish_status:pending" not in reasons:
+            reasons.append("publish_status:pending")
         if document.status == "failed":
             reasons.append("ingestion_failed")
         applicability = getattr(document, "applicability", None)
@@ -342,6 +352,7 @@ async def list_assets(
             "knowledge_base_id": document.knowledge_base_id, "kb_name": kb_name,
             "status": document.status, "current_version_id": document.current_version_id,
             "version_no": served.version_no if served else None,
+            "pending_versions": sorted(pending_versions.get(document.id, [])),
             "candidate_version_no": v.version_no if v and v.id != document.current_version_id else None,
             "candidate_status": {"quality": v.quality_status, "publish": v.publish_status, "index": v.index_status} if v and v.id != document.current_version_id else None,
             "quality_status": served.quality_status if served else "unassessed",
@@ -375,8 +386,9 @@ async def get_data_overview(
         if version.document_id not in latest or latest[version.document_id].version_no < version.version_no:
             latest[version.document_id] = version
 
-    described = await describe_documents(db, docs) if docs else {}
-    conflicts = await served_conflicts(db, docs) if docs else {}
+    day = business_today()
+    described = await describe_documents(db, docs, today=day) if docs else {}
+    conflicts = await served_conflicts(db, docs, today=day) if docs else {}
     feedback_doc_ids = (
         set(await db.scalars(select(FeedbackCase.linked_document_id).where(
             FeedbackCase.linked_document_id.in_(doc_ids)).distinct()))
@@ -393,7 +405,7 @@ async def get_data_overview(
         "governance_todo": 0,
         "with_feedback": len(feedback_doc_ids),
         "with_eval": sum(1 for c in eval_counts.values() if c > 0),
-        "candidate_pending": 0,
+        "candidate_pending": sum(v.publish_status == "pending" for v in version_rows),
     }
     quality_summary = {"passed": 0, "degraded": 0, "failed": 0, "unassessed": 0}
     applicability_summary = {
@@ -404,6 +416,7 @@ async def get_data_overview(
         "conflicts": 0,
     }
 
+    pending_docs = {v.document_id for v in version_rows if v.publish_status == "pending"}
     for doc in docs:
         if doc.status == "indexed":
             assets_summary["indexed"] += 1
@@ -421,7 +434,7 @@ async def get_data_overview(
 
         app_info = described.get(doc.id)
         if app_info:
-            if app_info.status in {"effective", "unspecified"}:
+            if app_info.served:
                 applicability_summary["effective"] += 1
             elif app_info.status in applicability_summary:
                 applicability_summary[app_info.status] += 1
@@ -430,11 +443,9 @@ async def get_data_overview(
             applicability_summary["conflicts"] += 1
 
         v = latest.get(doc.id)
-        has_candidate = bool(v and v.id != doc.current_version_id)
-        if has_candidate:
-            assets_summary["candidate_pending"] += 1
         is_todo = (
             doc.status == "failed"
+            or doc.id in pending_docs
             or has_conflict
             or bool(
                 v
@@ -527,4 +538,5 @@ async def list_data_jobs(db: AsyncSession, scope, limit: int = 100, offset: int 
         .join(KnowledgeBase, KnowledgeBase.id == func.coalesce(Document.knowledge_base_id, IngestJob.knowledge_base_id))
         .where(KnowledgeBase.id.in_(scope)).order_by(IngestJob.created_at.desc(), IngestJob.id).limit(limit).offset(offset))).all()
     return [{**{c.name: getattr(job, c.name) for c in IngestJob.__table__.columns},
+             "manual_retry_allowed": job.manual_retry_allowed,
              "filename": filename, "kb_id": kb_id, "kb_name": kb_name} for job, filename, kb_id, kb_name in rows]

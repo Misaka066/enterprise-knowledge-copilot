@@ -199,4 +199,105 @@ describe("AdminObservabilityPage", () => {
     expect(await screen.findByText("问答执行链路瀑布图")).toBeInTheDocument();
     expect(await within(screen.getByRole("dialog")).findByText("演示")).toBeInTheDocument();
   });
+
+  it("uses semantic badge variants for processing, awaiting_approval, and denied states including agent drawer", async () => {
+    vi.mocked(listObservabilityTraces).mockResolvedValue({
+      total: 3,
+      items: [
+        {
+          id: "run-1",
+          kind: "agent",
+          is_demo: false,
+          created_at: "2026-10-01T10:00:00Z",
+          workspace_id: "ws-1",
+          workspace_name: "默认工作区",
+          user_email: "bob@example.com",
+          summary: "查询工单状态",
+          status: "processing",
+          latency_ms: 400,
+          ttft_ms: null,
+          step_count: 1,
+          tools: ["get_ticket"],
+          models: [],
+          failover_count: 0,
+          token_in: 0,
+          token_out: 0,
+          cost_usd: null,
+          reserved_cost_usd: 0.01,
+          has_trace: true,
+        },
+        {
+          id: "run-2",
+          kind: "agent",
+          is_demo: false,
+          created_at: "2026-10-01T09:59:00Z",
+          workspace_id: "ws-1",
+          workspace_name: "默认工作区",
+          user_email: "bob@example.com",
+          summary: "更新工单",
+          status: "awaiting_approval",
+          latency_ms: 300,
+          ttft_ms: null,
+          step_count: 1,
+          tools: ["update_ticket"],
+          models: [],
+          failover_count: 0,
+          token_in: 0,
+          token_out: 0,
+          cost_usd: null,
+          reserved_cost_usd: 0,
+          has_trace: true,
+        },
+        {
+          id: "run-3",
+          kind: "agent",
+          is_demo: false,
+          created_at: "2026-10-01T09:58:00Z",
+          workspace_id: "ws-1",
+          workspace_name: "默认工作区",
+          user_email: "bob@example.com",
+          summary: "非法操作",
+          status: "denied",
+          latency_ms: 200,
+          ttft_ms: null,
+          step_count: 0,
+          tools: [],
+          models: [],
+          failover_count: 0,
+          token_in: 0,
+          token_out: 0,
+          cost_usd: null,
+          reserved_cost_usd: 0,
+          has_trace: true,
+        },
+      ],
+    });
+    vi.mocked(getObservabilityTraceDetail).mockResolvedValue({
+      kind: "agent",
+      is_demo: false,
+      id: "run-1",
+      trace_id: "trace-1",
+      created_at: "2026-10-01T10:00:00Z",
+      user_email: "bob@example.com",
+      status: "processing",
+      raw_status: "running",
+      cost_usd: null,
+      reserved_cost_usd: 0.01,
+      input: "查询工单状态",
+      error: null,
+      total_duration_ms: 400,
+      steps: [],
+    });
+
+    renderPage();
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("处理中").parentElement?.className).toContain("bg-sky-50");
+    expect(within(table).getByText("待审批").parentElement?.className).toContain("bg-amber-50");
+    expect(within(table).getByText("已拒绝").parentElement?.className).toContain("bg-red-50");
+
+    fireEvent.click(within(table).getAllByRole("button", { name: "查看链路" })[0]);
+    const dialog = await screen.findByRole("dialog");
+    const drawerBadge = await within(dialog).findByText("正在执行");
+    expect(drawerBadge.parentElement?.className).toContain("bg-sky-50");
+  });
 });

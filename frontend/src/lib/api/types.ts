@@ -438,6 +438,9 @@ export type IngestJob = {
   progress_seq: number;
   heartbeat_at: string | null;
   retryable: boolean;
+  retry_of_id?: string | null;
+  failure_kind?: string | null;
+  manual_retry_allowed?: boolean;
   error: string | null;
   attempts: number;
   created_at: string;
@@ -513,6 +516,7 @@ export type MessageTraceCandidate = {
 };
 
 export type MessageTraceStage = {
+  round?: number;
   name: string;
   label: string;
   start_ms: number;
@@ -832,6 +836,8 @@ export type Candidate = {
 };
 
 export type Citation = {
+  citation_index?: number | null;
+  order_verified?: boolean;
   id?: string;
   chunk_id: string | null;
   source_available: boolean;
@@ -1066,6 +1072,8 @@ export type FeedbackCase = {
   fix_changed_at: string | null;
   fix_changed_reason: FixChangedReason | null;
   linked_eval_question_id: string | null;
+  linked_eval_knowledge_base_id?: string | null;
+  linked_document_knowledge_base_id?: string | null;
   regression_status: RegressionStatus;
   regression_detail: Record<string, unknown> | null;
   regression_at: string | null;

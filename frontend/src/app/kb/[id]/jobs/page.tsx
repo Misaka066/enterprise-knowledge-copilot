@@ -4,7 +4,8 @@ import { useParams } from "next/navigation";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cancelJob, listJobs } from "@/lib/api/domains/documents";
+import { useKbWorkspace } from "@/components/kb-workspace-context";
+import { cancelJob, retryJob, listJobs } from "@/lib/api/domains/documents";
 import { getStoredToken } from "@/lib/api/transport";
 import type { IngestJob } from "@/lib/api/types";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -31,6 +32,7 @@ function formatDate(value: string) {
 export default function JobsPage() {
   const params = useParams<{ id: string }>();
   const kbId = params.id;
+  const { knowledgeBase } = useKbWorkspace();
   const [token] = useState(() => getStoredToken());
   const [items, setItems] = useState<IngestJob[]>([]);
   const [error, setError] = useState("");
@@ -46,7 +48,7 @@ export default function JobsPage() {
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
-  const hasActiveJob = items.some((job) => isActiveJobStatus(job.status));
+  const hasActiveJob = items.some((job) => (job.retryable && job.failure_kind !== "enqueue_failed") || isActiveJobStatus(job.status));
   const types = useMemo(
     () => Array.from(new Set(items.map((job) => job.type))).sort(),
     [items],
@@ -55,6 +57,18 @@ export default function JobsPage() {
     () => typeFilter ? items.filter((job) => job.type === typeFilter) : items,
     [items, typeFilter],
   );
+
+  async function retry(job: IngestJob) {
+    setCancellingId(job.id);
+    try {
+      await retryJob(token, job.id);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "重试失败");
+    } finally {
+      setCancellingId("");
+    }
+  }
 
   async function cancel(job: IngestJob) {
     setCancellingId(job.id);
@@ -197,14 +211,17 @@ export default function JobsPage() {
                 <article key={job.id} className="grid gap-3 px-4 py-4 md:grid-cols-[minmax(0,1fr)_110px_110px] md:items-center md:gap-4 md:px-5">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-medium text-slate-950">{jobTypeLabel(job.type)}</h3><span className="text-xs text-slate-600">{formatDate(job.created_at)}</span></div>
-                    <p className="mt-1 truncate text-xs text-slate-600">{job.document_id ? `文档 ${job.document_id}` : "知识库级任务"}{job.attempts ? `，已重试 ${job.attempts} 次` : ""}</p>
+                    <p className="mt-1 truncate text-xs text-slate-600">{job.document_id ? `文档 ${job.document_id}` : "知识库级任务"}{job.attempts ? `，已尝试 ${job.attempts} 次` : ""}</p>
                     {job.status === "failed" && job.error ? <details className="mt-2 min-w-0 text-xs text-red-700"><summary className="cursor-pointer font-medium [overflow-wrap:anywhere]">{job.error}</summary><p className="mt-1 text-slate-600 [overflow-wrap:anywhere]">任务 ID：{job.id}</p></details> : null}
                     {job.status === "completed" ? <p className="mt-1 text-xs text-emerald-700">处理已完成</p> : null}
                     {job.status === "cancel_requested" ? <p className="mt-1 text-xs text-amber-700">正在停止任务</p> : null}
                   </div>
                   <div><StatusBadge status={job.status}>{statusLabel(job.status)}</StatusBadge></div>
                   <div className="text-left md:text-right">
-                    {active ? <div className="inline-flex min-w-24 flex-col gap-1"><span className="text-xs font-medium tabular-nums text-slate-700">{job.progress}%</span><span className="h-1 overflow-hidden rounded-full bg-slate-100"><span className="block h-full bg-brand-600 transition-[width] duration-150" style={{ width: `${Math.max(0, Math.min(100, job.progress))}%` }} /></span><span className="text-xs tabular-nums text-slate-500">进度序号 {job.progress_seq}</span>{job.heartbeat_at ? <span className="text-xs tabular-nums text-slate-500">心跳 {formatDate(job.heartbeat_at)}</span> : null}{job.status !== "cancel_requested" ? <Button type="button" variant="ghost" size="sm" loading={cancellingId === job.id} onClick={() => void cancel(job)}>取消</Button> : null}</div> : <span className="text-xs text-slate-600">{job.status === "failed" ? (job.retryable ? "可重试" : "查看错误") : job.status === "cancelled" ? "已取消" : "已完成"}</span>}
+                    {job.manual_retry_allowed && knowledgeBase?.current_user_permission === "owner" && (
+                      <Button size="sm" disabled={!!cancellingId} onClick={() => void retry(job)}>重试原版本</Button>
+                    )}
+                    {active ? <div className="inline-flex min-w-24 flex-col gap-1"><span className="text-xs font-medium tabular-nums text-slate-700">{job.progress}%</span><span className="h-1 overflow-hidden rounded-full bg-slate-100"><span className="block h-full bg-brand-600 transition-[width] duration-150" style={{ width: `${Math.max(0, Math.min(100, job.progress))}%` }} /></span><span className="text-xs tabular-nums text-slate-500">进度序号 {job.progress_seq}</span>{job.heartbeat_at ? <span className="text-xs tabular-nums text-slate-500">心跳 {formatDate(job.heartbeat_at)}</span> : null}{job.status !== "cancel_requested" ? <Button type="button" variant="ghost" size="sm" loading={cancellingId === job.id} onClick={() => void cancel(job)}>取消</Button> : null}</div> : <span className="text-xs text-slate-600">{job.status === "failed" ? ((job.retryable && job.failure_kind !== "enqueue_failed") ? "等待自动重试" : "查看错误") : job.status === "cancelled" ? "已取消" : "已完成"}</span>}
                   </div>
                 </article>
               );

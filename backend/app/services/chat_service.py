@@ -269,6 +269,7 @@ async def _load_citation_sources(
                 Chunk.id.in_(chunk_ids),
                 Document.knowledge_base_id == Chunk.knowledge_base_id,
             )
+            .with_for_update(of=Chunk, key_share=True, read=True)
         )
     ).all()
     return {
@@ -386,7 +387,27 @@ async def _save_assistant_message(
         conversation_id,
         [candidate.chunk_id for candidate in aligned],
     )
-    aligned = [candidate for candidate in aligned if candidate.chunk_id in sources]
+    missing = [item for item in aligned if item.chunk_id not in sources]
+    if missing:
+        # A deletion during generation must not shift the remaining source numbers.
+        allowed = set(await db.scalars(select(ConversationKnowledgeBase.knowledge_base_id).where(
+            ConversationKnowledgeBase.conversation_id == conversation_id)))
+        if any(item.knowledge_base_id not in allowed for item in missing):
+            raise ValueError("citation_scope_changed")
+        verification_status = "partial"
+        verification_reason = "citation_source_changed"
+        if turn_trace:
+            turn_trace = {**turn_trace, "verification": {
+                **turn_trace.get("verification", {}), "status": verification_status,
+                "reason": verification_reason,
+            }}
+        for item in missing:
+            sources[item.chunk_id] = dict(
+                document_id=item.document_id, document_version_id=item.document_version_id,
+                knowledge_base_id=item.knowledge_base_id, knowledge_base_name="",
+                filename="来源已删除", version_no=0, source_ref=item.source_ref, chunk_seq=item.seq,
+                missing=True,
+            )
     standalone_text = (standalone_question or "").strip()
     if standalone_text:
         # The regression replays this question against the same chunks, so it
@@ -426,11 +447,19 @@ async def _save_assistant_message(
     if turn_trace:
         await _store_turn_trace(db, message.id, turn_trace)
 
-    for candidate in aligned:
+    payloads = []
+    for position, candidate in enumerate(aligned, 1):
+        source = sources[candidate.chunk_id]
+        payload = _citation_payload(candidate, source)
+        payload.update(citation_index=position, order_verified=True)
+        if source.get("missing"):
+            payload.update(chunk_id=None, source_available=False, version_status="deleted")
+        payloads.append(payload)
         db.add(
             Citation(
                 message_id=message.id,
-                chunk_id=candidate.chunk_id,
+                citation_index=position,
+                chunk_id=None if source.get("missing") else candidate.chunk_id,
                 score=candidate.score,
                 rerank_score=candidate.rerank_score,
                 snippet=candidate.content[:500],
@@ -447,9 +476,7 @@ async def _save_assistant_message(
             )
         )
     await db.commit()
-    return message.id, _mark_possible_conflicts(
-        [_citation_payload(candidate, sources[candidate.chunk_id]) for candidate in aligned]
-    )
+    return message.id, _mark_possible_conflicts(payloads)
 
 
 async def save_assistant_message(
@@ -499,6 +526,25 @@ async def save_assistant_message(
     )
 
 
+def _failure_trace(question, reason, execution):
+    from app.rag.turn_trace import build_turn_trace
+    from app.rag.verifier import VerificationResult
+    try:
+        usage = execution or {}
+        stages = list(usage.get("stages") or [])
+        if not stages or stages[-1]["status"] != "failed":
+            stages.append({"name": "failure", "label": "请求失败", "status": "failed", "round": 1,
+                           "start_ms": 0, "duration_ms": 0, "meta": {"reason": reason}})
+        verification = VerificationResult(answer="", supported=False, status="unsupported",
+            confidence=0, citations=[], reason=reason, verification_mode="not_run")
+        return build_turn_trace(route="failed", path="failed", planned_question=question,
+            question_resolution=usage.get("question_resolution"), rounds=[], packed=[], dropped=[],
+            answer="", verification=verification, execution=usage, stages=stages)
+    except Exception:
+        logger.warning("Failed turn diagnostics unavailable")
+        return None
+
+
 async def save_failed_assistant_message(
     conversation_id: uuid.UUID,
     question: str,
@@ -510,6 +556,7 @@ async def save_failed_assistant_message(
     cost: float = 0.0,
     content: str = CHAT_FAILURE_MESSAGE,
     verification_reason: str = "generation_failed",
+    execution: dict | None = None,
     db: AsyncSession | None = None,
 ) -> tuple[uuid.UUID, list[dict]]:
     return await _save_assistant_message(
@@ -524,6 +571,7 @@ async def save_failed_assistant_message(
         token_in_override=token_in,
         token_out_override=token_out,
         cost_override=cost,
+        turn_trace=_failure_trace(question, verification_reason, execution),
         verification_status="unsupported",
         verification_reason=verification_reason,
         db=db,
@@ -540,6 +588,7 @@ async def save_budget_exhausted_assistant_message(
     token_out: int = 0,
     cost: float = 0.0,
     verification_reason: str = "budget_exhausted",
+    execution: dict | None = None,
     db: AsyncSession | None = None,
 ) -> tuple[uuid.UUID, list[dict]]:
     return await _save_assistant_message(
@@ -554,6 +603,7 @@ async def save_budget_exhausted_assistant_message(
         token_in_override=token_in,
         token_out_override=token_out,
         cost_override=cost,
+        turn_trace=_failure_trace(question, verification_reason, execution),
         verification_status="unsupported",
         verification_reason=verification_reason,
         db=db,

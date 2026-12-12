@@ -31,6 +31,7 @@ from app.models.user import User
 from app.models.workspace import WorkspaceMember
 from app.rag.execution import RagCompleted, RagExecutionEngine, RagExecutionRequest
 from app.retrieval.pipeline import retrieve_many
+from app.retrieval.applicability import business_today, superseded_condition
 from app.services.audit_service import record_audit_log
 from app.services.chat_service import load_conversation_scope
 from app.services.workspace_service import MANAGE_ROLES
@@ -105,6 +106,10 @@ EVAL_SUITE_NAME = "feedback-cases"
 
 class InvalidFeedbackCaseTransition(ValueError):
     """str(exc) is a stable error code."""
+
+    def __init__(self, code: str, *, stale_reason: str | None = None):
+        super().__init__(code)
+        self.stale_reason = stale_reason
 
 
 def case_warranted(feedback: Feedback) -> bool:
@@ -197,11 +202,12 @@ async def _regression_question_for(
 async def _citation_locators(db: AsyncSession, message_id: uuid.UUID) -> list[dict[str, Any]]:
     rows = list(
         await db.scalars(
-            select(Citation).where(Citation.message_id == message_id).order_by(Citation.created_at.asc())
+            select(Citation).where(Citation.message_id == message_id).order_by(Citation.citation_index, Citation.id)
         )
     )
     return [
         {
+            "citation_index": getattr(row, "citation_index", None),
             "document_id": str(row.source_document_id) if row.source_document_id else None,
             "document_version_id": (
                 str(row.source_document_version_id) if row.source_document_version_id else None
@@ -251,6 +257,7 @@ async def sync_case_for_feedback(
         if existing.status == "open":
             # The reporter replaced the report with a rating before anyone
             # picked it up: nothing left to handle.
+            existing.regression_token = None
             existing.status = "dismissed"
             existing.handler_note = (
                 f"{existing.handler_note}\n{REPORTER_WITHDREW}".strip()
@@ -332,6 +339,7 @@ async def sync_case_for_feedback(
         # withdrawal): the earlier outcome and its reply no longer hold. A
         # handler's dismissal stands; the new comment is kept on the record.
         previous = existing.status
+        existing.regression_token = None
         existing.status = "open"
         existing.regression_status = "not_run"
         existing.regression_detail = None
@@ -405,6 +413,44 @@ def regression_matches_fix_link(case: FeedbackCase) -> bool:
     )
 
 
+def _question_identity(case: FeedbackCase) -> str:
+    return hashlib.sha256((case.regression_question or "").strip().encode()).hexdigest()
+
+
+async def stale_evidence_reason(db, case, detail) -> str | None:
+    if (detail.get("mode") != "answer" or not detail.get("question_hash")
+            or not detail.get("version_ids") or not detail.get("linked_version_cited")):
+        return "evidence_incomplete"
+    if detail["question_hash"] != _question_identity(case):
+        return "evidence_question_changed"
+    scope = await regression_scope(db, case)
+    if not scope or sorted(map(str, scope)) != sorted(detail.get("scope_knowledge_base_ids", [])):
+        return "evidence_scope_changed"
+    try:
+        ids = {uuid.UUID(str(v)) for v in detail["version_ids"]}
+    except (TypeError, ValueError):
+        return "evidence_incomplete"
+    day = business_today()
+    # Read version, date window and successor state in one database snapshot.
+    rows = (await db.execute(
+        select(DocumentVersion.id, Document.effective_from, Document.effective_until, superseded_condition(day))
+        .select_from(Document)
+        .join(DocumentVersion, Document.current_version_id == DocumentVersion.id)
+        .where(DocumentVersion.id.in_(ids), DocumentVersion.index_status == "indexed",
+               Document.knowledge_base_id.in_(scope))
+    )).all()
+    if {row[0] for row in rows} != ids:
+        return "evidence_version_changed"
+    for _, start, end, superseded in rows:
+        if superseded:
+            return "evidence_superseded"
+        if start and start > day:
+            return "evidence_not_effective"
+        if end and end < day:
+            return "evidence_expired"
+    return None
+
+
 async def transition_case(
     db: AsyncSession,
     case: FeedbackCase,
@@ -431,6 +477,12 @@ async def transition_case(
         case.regression_status != "passed" or not regression_matches_fix_link(case)
     ):
         raise InvalidFeedbackCaseTransition("regression_required")
+    if to_status == "resolved" and (reason_code := await stale_evidence_reason(db, case, case.regression_detail or {})):
+        case.regression_status = "not_run"
+        case.regression_detail = {"stale": True, "stale_reason": reason_code}
+        case.regression_at = None
+        await db.commit()
+        raise InvalidFeedbackCaseTransition("regression_evidence_changed", stale_reason=reason_code)
     if to_status == "dismissed" and not reason.strip():
         raise InvalidFeedbackCaseTransition("dismiss_reason_required")
     previous = case.status
@@ -447,6 +499,7 @@ async def transition_case(
         case.replied_at = _now()
     if reason.strip():
         case.handler_note = _redact(reason)
+    case.regression_token = None
     case.status = to_status
     case.last_transition_key = applied
     await record_audit_log(
@@ -486,20 +539,24 @@ async def _assert_assignee(db: AsyncSession, workspace_id: uuid.UUID, assignee_i
 
 
 async def _assert_linked_version(
-    db: AsyncSession, workspace_id: uuid.UUID, version_id: uuid.UUID
+    db: AsyncSession, case: FeedbackCase, version_id: uuid.UUID
 ) -> tuple[uuid.UUID, int]:
     """Return the fix version's document and version number (the floor)."""
 
     row = (
         await db.execute(
-            select(KnowledgeBase.workspace_id, Document.id, DocumentVersion.version_no)
+            select(KnowledgeBase.workspace_id, Document.id, DocumentVersion.version_no, KnowledgeBase.id, KnowledgeBase.status, DocumentVersion.publish_status)
             .join(Document, Document.knowledge_base_id == KnowledgeBase.id)
             .join(DocumentVersion, DocumentVersion.document_id == Document.id)
             .where(DocumentVersion.id == version_id)
         )
     ).first()
-    if row is None or row[0] != workspace_id:
+    if row is None or row[0] != case.workspace_id:
         raise InvalidFeedbackCaseTransition("linked_version_not_in_workspace")
+    scope = case.scope_knowledge_base_ids or [case.knowledge_base_id]
+    if (str(row[3]) not in {str(v) for v in scope} or row[4] != "active"
+            or row[5] in {"rejected", "superseded"}):
+        raise InvalidFeedbackCaseTransition("linked_version_not_in_scope")
     return row[1], int(row[2])
 
 
@@ -534,7 +591,7 @@ async def update_case(
         min_version_no: int | None = None
         if version_id is not None:
             document_id, min_version_no = await _assert_linked_version(
-                db, case.workspace_id, version_id
+                db, case, version_id
             )
         if version_id != case.linked_document_version_id or document_id != case.linked_document_id:
             # A regression result only speaks for the fix it ran against.
@@ -574,6 +631,8 @@ async def update_case(
         changes["user_visible_reply"] = True
     if not changes:
         return case
+    if "regression_question" in changes or "linked_document_version_id" in changes:
+        case.regression_token = None
     await record_audit_log(
         db,
         actor_id=actor_id,
@@ -748,6 +807,8 @@ async def run_case_regression(
     outcome. The case status only moves between ``fixed`` and
     ``regression_failed``; everything else is the handler's decision."""
 
+    if isinstance(db, AsyncSession):
+        await db.refresh(case, with_for_update=True)
     if case.status not in REGRESSION_ALLOWED_STATUSES:
         raise InvalidFeedbackCaseTransition("regression_not_allowed")
     question = replay_question(case)
@@ -764,8 +825,12 @@ async def run_case_regression(
     linked_before = case.linked_document_version_id
     link_before = _fix_link_snapshot(case)
     question_before = case.regression_question
-    if db.in_transaction():
-        await db.commit()
+    token = uuid.uuid4()
+    case.regression_token = token
+    case.regression_status = "not_run"
+    case.regression_detail = None
+    case.regression_at = None
+    await db.commit()
 
     verification = None
     candidates: list[Any] = []
@@ -808,6 +873,9 @@ async def run_case_regression(
     if locked is None:
         raise InvalidFeedbackCaseTransition("feedback_case_gone")
     case = locked
+    if case.regression_token != token:
+        raise InvalidFeedbackCaseTransition("regression_superseded")
+    case.regression_token = None
     outcome, detail = evaluate_regression(
         mode=mode,
         linked_version_id=linked_before,
@@ -825,6 +893,10 @@ async def run_case_regression(
     )
     detail["scope_knowledge_base_ids"] = [str(kb_id) for kb_id in kb_ids]
     detail["question_source"] = case.regression_question_source
+    detail["question_hash"] = _question_identity(case)
+    detail["business_date"] = business_today().isoformat()
+    detail["version_ids"] = sorted({str(c.document_version_id)
+                                    for c in getattr(verification, "citations", []) or []})
     if (
         case.status != status_before
         or case.linked_document_version_id != linked_before
@@ -836,6 +908,9 @@ async def run_case_regression(
         outcome = "not_run"
         detail["stale"] = True
         detail["stale_reason"] = "case_changed_during_regression"
+    elif outcome == "passed" and (reason_code := await stale_evidence_reason(db, case, detail)):
+        outcome = "not_run"
+        detail.update(stale=True, stale_reason=reason_code)
     previous = case.status
     case.regression_status = outcome
     case.regression_detail = detail
@@ -878,6 +953,8 @@ async def create_eval_question_for_case(
     if case.linked_eval_question_id is not None:
         existing = await db.get(EvalQuestion, case.linked_eval_question_id)
         if existing is not None:
+            if existing.knowledge_base_id != knowledge_base_id:
+                raise InvalidFeedbackCaseTransition("eval_target_mismatch")
             return existing
     expected_doc_id = case.linked_document_id
     if expected_doc_id is None and case.linked_document_version_id is not None:
@@ -886,6 +963,9 @@ async def create_eval_question_for_case(
                 DocumentVersion.id == case.linked_document_version_id
             )
         )
+    if expected_doc_id and not await db.scalar(select(Document.id).where(
+            Document.id == expected_doc_id, Document.knowledge_base_id == knowledge_base_id)):
+        raise InvalidFeedbackCaseTransition("eval_target_mismatch")
     eval_question = EvalQuestion(
         knowledge_base_id=knowledge_base_id,
         question=question,

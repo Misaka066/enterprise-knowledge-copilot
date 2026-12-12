@@ -39,6 +39,10 @@ async def budget_totals(db, domain):
 
 
 async def reserve_domain(db, task, reservation):
+    if task.config.get("purpose") == "acceptance":
+        from app.evaluation.eligibility import require_isolation, validate_frozen_task
+        validate_frozen_task(task)
+        await require_isolation(db, task.knowledge_base_id, task.config["cases"])
     if not task.budget_domain_id:
         return
     domain = await db.get(EvaluationBudgetDomain, task.budget_domain_id, with_for_update=True)
@@ -119,9 +123,12 @@ async def create_experiment(db, user, payload):
     if not dataset or dataset.knowledge_base_id != kb.id or version.kind == "agent_contract":
         raise ValueError("experiment_dataset_scope_mismatch")
     await validate_source_cases(db, user, version.cases, kb.id)
-    if payload.purpose == "acceptance" and (payload.mode != "end_to_end" or
-            (version.evaluation_config or {}).get("dataset_role") not in {"core", "online"}):
-        raise ValueError("acceptance_requires_full_labeled_dataset")
+    from app.evaluation.eligibility import validate_execution, require_isolation
+    validate_execution(version.kind, version.cases, True, purpose=payload.purpose,
+                       role=(version.evaluation_config or {}).get("dataset_role"),
+                       domain=domain.id, mode=payload.mode)
+    if payload.purpose == "acceptance":
+        await require_isolation(db, kb.id, version.cases, viewer=user)
     source = None
     if payload.mode == "replay":
         source = await db.get(EvaluationTask, payload.source_task_id)
@@ -198,6 +205,41 @@ async def start_experiment(db, user, experiment_id):
     return experiment
 
 
+def experiment_status(experiment, tasks):
+    if experiment.status == "draft" and not tasks:
+        return "draft"
+    expected = {(i, side) for i in range(experiment.definition["repeats"]) for side in ("A", "B")}
+    actual = {(t.repeat, t.variant) for t in tasks}
+    if actual != expected or len(tasks) != len(expected):
+        return "missing_tasks"
+    states = {t.status for t in tasks}
+    if states & {"queued", "running", "cancel_requested"}:
+        return "running"
+    if states == {"completed"}:
+        return "completed"
+    return "cancelled" if states == {"cancelled"} else "incomplete"
+
+
+async def experiment_states(db, experiments):
+    grouped = {e.id: [] for e in experiments}
+    if grouped:
+        for row in await db.execute(select(EvaluationTask.experiment_id, EvaluationTask.status,
+                EvaluationTask.config["repeat"].as_integer().label("repeat"),
+                EvaluationTask.config["variant"].as_string().label("variant"),
+                ).where(EvaluationTask.experiment_id.in_(grouped))):
+            grouped[row.experiment_id].append(row)
+    return {e.id: experiment_status(e, grouped[e.id]) for e in experiments}
+
+
+async def sync_experiment(db, experiment_id):
+    if not experiment_id:
+        return
+    experiment = await db.get(EvaluationExperiment, experiment_id, with_for_update=True,
+                              populate_existing=True)
+    if experiment:
+        experiment.status = (await experiment_states(db, [experiment]))[experiment.id]
+
+
 async def compare_experiment(db, user, experiment):
     await check_operations_access(db, user, experiment.knowledge_base_id)
     tasks = list(await db.scalars(select(EvaluationTask).where(
@@ -217,8 +259,7 @@ async def compare_experiment(db, user, experiment):
             paired.append({"repeat": repeat, "case_id": cid, "A": aq, "B": bq,
                            "score_delta": bq["score"] - aq["score"] if isinstance(aq.get("score"), (int, float))
                            and isinstance(bq.get("score"), (int, float)) else None})
-    complete = len(tasks) == 2 * experiment.definition["repeats"] and all(t.status == "completed" for t in tasks)
-    return {"experiment_id": str(experiment.id), "status": "completed" if complete else "inconclusive",
+    return {"experiment_id": str(experiment.id), "status": (await experiment_states(db, [experiment]))[experiment.id],
             "scope": "module_replay" if experiment.definition["mode"] == "replay" else "end_to_end",
             "tasks": [{"id": str(t.id), "variant": t.config["variant"], "repeat": t.config["repeat"],
                        "status": t.status, "summary": t.summary} for t in tasks], "paired_cases": paired}

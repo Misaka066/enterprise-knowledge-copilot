@@ -8,11 +8,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, and_, desc, or_, select, true
+from sqlalchemy import ColumnElement, and_, desc, or_, select, true, func, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ingestion.redaction import redact_text_value
 from app.models.agent import AgentRun, AgentStep
+from app.models.model_cost import ModelCostEntry
 from app.models.conversation import Conversation, Message, MessageTrace
 from app.models.knowledge_base import KnowledgeBase
 from app.models.user import User
@@ -64,6 +65,8 @@ STAGE_LABELS: dict[str, str] = {
     "context_pack": "上下文装入",
     "generation": "模型生成回答",
     "verification": "引用核验",
+    "corrective_plan": "纠错规划",
+    "delivery": "最终回答",
     "corrective_retrieval": "纠错补查与重排",
     "regenerate": "回答重生成",
 }
@@ -124,11 +127,44 @@ def _run_duration_ms(run: Any, steps: list[Any]) -> int:
 def _message_status_fields(verification_status: str | None, verification_reason: str | None) -> str:
     vs = (verification_status or "").strip()
     vr = (verification_reason or "").strip()
-    if vs in {"failed", "error"} or vr.startswith("system_error") or vr in {"provider_unavailable", "budget_exceeded"}:
+    if vr == "generation_cancelled":
+        return "cancelled"
+    if (vs in {"failed", "error"} or vr.startswith(("system_error", "provider_connection_",
+            "provider_credential", "provider_capability_")) or vr in {
+            "provider_unavailable", "budget_exceeded", "budget_exhausted", "workspace_budget_circuit",
+            "generation_failed", "model_pricing_not_configured", "embedding_connection_not_configured",
+            "embedding_price_not_approved", "embedding_model_unavailable", "verifier_unavailable"}):
         return "failed"
     if vs in {"partial", "unsupported", "unverified"}:
         return "degraded"
     return "completed"
+
+
+def _agent_status(status: str) -> str:
+    if status in {"pending", "planning", "running"}:
+        return "processing"
+    return status
+
+
+def _matches(status, requested):
+    if requested == "issues":
+        return status in {"failed", "degraded"}
+    return not requested or requested in {"all", status}
+
+
+async def agent_costs(db, ids):
+    """One grouped ledger query per batch. Absence of a ledger is unknown."""
+    entry = ModelCostEntry
+    costs = {}
+    for start in range(0, len(ids), 1000):
+        rows = await db.execute(select(
+            entry.agent_run_id,
+            func.sum(case((entry.status.in_(("settled", "charged")), entry.actual_cost))),
+            func.sum(case((entry.status == "reserved", entry.reserved_cost), else_=0)),
+        ).where(entry.agent_run_id.in_(ids[start:start+1000])).group_by(entry.agent_run_id))
+        for run_id, paid, pending in rows.all():
+            costs[run_id] = (float(paid) if paid is not None else None, float(pending or 0))
+    return costs
 
 
 def _message_status(msg: Message) -> str:
@@ -217,6 +253,9 @@ async def get_observability_summary(
     tool_stats: dict[str, dict[str, Any]] = {}
 
     chat_total = len(msg_rows)
+    state_counts = defaultdict(int)
+    missing_traces = 0
+    missing_failovers = 0
     demo_requests = 0
     chat_failed = 0
     chat_degraded = 0
@@ -227,6 +266,11 @@ async def get_observability_summary(
     for latency_raw, cost_raw, ver_status, ver_reason, trace_data, is_demo in msg_rows:
         demo_requests += int(is_demo)
         st = _message_status_fields(ver_status, ver_reason)
+        state_counts[st] += 1
+        if not trace_data or not isinstance(trace_data, dict):
+            missing_traces += 1
+        if not isinstance(trace_data, dict) or trace_data.get("failover_count") is None:
+            missing_failovers += 1
         if st == "failed":
             chat_failed += 1
         elif st == "degraded":
@@ -237,10 +281,11 @@ async def get_observability_summary(
         trace = trace_data if isinstance(trace_data, dict) else {}
         if latency == 0 and isinstance(trace.get("total_latency_ms"), (int, float)):
             latency = max(0, int(trace["total_latency_ms"]))
-        if latency > 0:
-            latencies.append(latency)
-        if isinstance(trace.get("ttft_ms"), (int, float)):
-            ttfts.append(float(trace["ttft_ms"]))
+        if st != "cancelled":
+            if latency > 0:
+                latencies.append(latency)
+            if isinstance(trace.get("ttft_ms"), (int, float)):
+                ttfts.append(float(trace["ttft_ms"]))
 
         f_count = int(trace.get("failover_count") or 0)
         if f_count > 0:
@@ -249,6 +294,8 @@ async def get_observability_summary(
 
         for stage in trace.get("stages") or []:
             if not isinstance(stage, dict):
+                continue
+            if stage.get("status") == "skipped":
                 continue
             name = str(stage.get("name") or "")
             dur = stage.get("duration_ms")
@@ -286,18 +333,24 @@ async def get_observability_summary(
 
     agent_total = len(run_rows)
     agent_failed = 0
+    costs = await agent_costs(db, run_ids)
+    agent_cost = sum(value or 0 for value, _ in costs.values())
+    unknown_costs = sum(costs.get(i, (None, 0)) == (None, 0) for i in run_ids)
     for run_id_val, run_status, run_result, run_created, run_updated, is_demo in run_rows:
         demo_requests += int(is_demo)
-        if run_status in {"failed", "denied"}:
+        state_counts[_agent_status(run_status)] += 1
+        if run_status == "failed":
             agent_failed += 1
         r_steps = steps_by_run.get(run_id_val, [])
         run_proj = _RunProjection(
             result=run_result, created_at=run_created, updated_at=run_updated
         )
         dur = _run_duration_ms(run_proj, r_steps)
-        if dur > 0:
+        if dur > 0 and _agent_status(run_status) in {"completed", "failed"}:
             latencies.append(dur)
         for step in r_steps:
+            if step.status not in {"completed", "failed"}:
+                continue
             t_entry = tool_stats.setdefault(
                 step.tool_name,
                 {"tool_name": step.tool_name, "calls": 0, "succeeded": 0, "failed": 0, "durations": []},
@@ -305,7 +358,7 @@ async def get_observability_summary(
             t_entry["calls"] += 1
             if step.status == "completed":
                 t_entry["succeeded"] += 1
-            elif step.status in {"failed", "rejected"}:
+            elif step.status == "failed":
                 t_entry["failed"] += 1
             s_dur = _step_duration_ms(step)
             if s_dur is not None:
@@ -365,6 +418,7 @@ async def get_observability_summary(
 
     total_requests = chat_total + agent_total
     failed_or_degraded = chat_failed + chat_degraded + agent_failed
+    evaluated = sum(state_counts[s] for s in ("completed", "failed", "degraded"))
     runtime_health = await provider_runtime_health()
 
     return {
@@ -376,14 +430,22 @@ async def get_observability_summary(
             "agent_runs": agent_total,
             "failed_count": chat_failed + agent_failed,
             "degraded_count": chat_degraded,
-            "issue_rate": round(failed_or_degraded / total_requests, 4) if total_requests else 0.0,
+            "issue_rate": round(failed_or_degraded / evaluated, 4) if evaluated else None,
+            "issue_denominator": evaluated,
+            "status_counts": dict(state_counts),
+            "missing_trace_count": missing_traces,
+            "missing_failover_count": missing_failovers,
             "avg_latency_ms": int(round(sum(latencies) / len(latencies))) if latencies else None,
             "p50_latency_ms": _percentile(latencies, 0.50),
             "p95_latency_ms": _percentile(latencies, 0.95),
             "avg_ttft_ms": int(round(sum(ttfts) / len(ttfts))) if ttfts else None,
             "failover_count": total_failovers,
             "failover_turns": failover_turns,
-            "total_cost_usd": round(total_cost, 6),
+            "chat_cost_usd": round(total_cost, 10),
+            "agent_cost_usd": round(agent_cost, 10),
+            "reserved_cost_usd": round(sum(v for _, v in costs.values()), 10),
+            "unknown_agent_cost_count": unknown_costs,
+            "total_cost_usd": round(total_cost + agent_cost, 10),
         },
         "stage_breakdown": stage_breakdown,
         "tool_breakdown": tool_breakdown,
@@ -481,7 +543,7 @@ async def list_observability_traces(
             )
             if min_latency_ms is not None and latency_ms < min_latency_ms:
                 continue
-            if status_filter and status_filter != "all" and st != status_filter:
+            if not _matches(st, status_filter):
                 continue
             if failover_only and failover_count == 0:
                 continue
@@ -508,6 +570,7 @@ async def list_observability_traces(
                     "token_out": int(msg_token_out or 0),
                     "cost_usd": float(msg_cost) if msg_cost is not None else None,
                     "has_trace": bool(trace),
+                    "failover_recorded": trace.get("failover_count") is not None,
                 }
             )
 
@@ -527,6 +590,7 @@ async def list_observability_traces(
             stmt = stmt.where(AgentRun.workspace_id == workspace_id)
         rows = (await db.execute(stmt)).all()
         run_ids = [r[0].id for r in rows]
+        costs = await agent_costs(db, run_ids)
         steps_by_run: dict[uuid.UUID, list[Any]] = defaultdict(list)
         for start in range(0, len(run_ids), 1000):
             batch_ids = run_ids[start : start + 1000]
@@ -549,12 +613,13 @@ async def list_observability_traces(
         for run, ws_name, kb_name, user_email in rows:
             r_steps = steps_by_run.get(run.id, [])
             latency_ms = _run_duration_ms(run, r_steps)
-            st = "failed" if run.status in {"failed", "denied"} else ("degraded" if run.status in {"cancelled", "awaiting_approval"} else "completed")
+            st = _agent_status(run.status)
+            paid, reserved = costs.get(run.id, (None, 0))
             summary = _strip_demo_session(redact_text_value((run.input or "").strip())[0], run.demo_session_id)[:160]
             tool_names = [s.tool_name for s in r_steps]
             if min_latency_ms is not None and latency_ms < min_latency_ms:
                 continue
-            if status_filter and status_filter != "all" and st != status_filter:
+            if not _matches(st, status_filter):
                 continue
             if q_norm and q_norm not in summary.lower() and q_norm not in " ".join(tool_names).lower() and q_norm not in (user_email or "").lower():
                 continue
@@ -579,7 +644,8 @@ async def list_observability_traces(
                     "failover_count": 0,
                     "token_in": 0,
                     "token_out": 0,
-                    "cost_usd": None,
+                    "cost_usd": paid,
+                    "reserved_cost_usd": reserved,
                     "has_trace": True,
                 }
             )
@@ -625,6 +691,7 @@ async def get_observability_trace_detail(
         if run is None:
             return None
         user = await db.get(User, run.user_id)
+        paid, reserved = (await agent_costs(db, [run.id])).get(run.id, (None, 0))
         steps = list(await db.scalars(
             select(AgentStep).where(AgentStep.agent_run_id == run.id).order_by(AgentStep.sequence)
         ))
@@ -635,7 +702,10 @@ async def get_observability_trace_detail(
             "trace_id": run.trace_id,
             "created_at": _as_utc(run.created_at).isoformat(),
             "user_email": user.email if user else "",
-            "status": run.status,
+            "status": _agent_status(run.status),
+            "raw_status": run.status,
+            "cost_usd": paid,
+            "reserved_cost_usd": reserved,
             "input": _strip_demo_session(redact_text_value(run.input or "")[0], run.demo_session_id),
             "error": _strip_demo_session(run.error, run.demo_session_id),
             "total_duration_ms": _run_duration_ms(run, steps),

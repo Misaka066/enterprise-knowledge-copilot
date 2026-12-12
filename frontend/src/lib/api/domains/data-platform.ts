@@ -12,7 +12,10 @@ export type KnowledgeSnapshot = {
   created_at: string;
 };
 
+export type AssetFacet = "all" | "feedback" | "eval" | "candidate" | "publication" | "non_applicable";
+
 export type DataAsset = {
+  pending_versions?: number[];
   candidate_version_no?: number | null;
   candidate_status?: { quality: string; publish: string; index: string } | null;
   id: string;
@@ -43,6 +46,9 @@ export type DataJob = {
   progress: number;
   error: string | null;
   retryable: boolean;
+  retry_of_id?: string | null;
+  failure_kind?: string | null;
+  manual_retry_allowed?: boolean;
   document_id: string | null;
 };
 

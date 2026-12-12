@@ -30,7 +30,7 @@ class WorkerLifecycleTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_interrupted_job_keeps_checkpoints_and_costs_and_fences_writes(self):
         from app.worker import evaluation
-        row = SimpleNamespace(status='queued', execution_token=0, results=[{'case_id':'done'}],
+        row = SimpleNamespace(status='queued', experiment_id=None, execution_token=0, results=[{'case_id':'done'}],
                               spent_cost_usd='0.25', reserved_cost_usd='0.05')
         db = AsyncMock()
         db.get.return_value = row

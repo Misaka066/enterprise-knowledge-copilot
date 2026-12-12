@@ -8,17 +8,19 @@ source "$SCRIPT_DIR/lib.sh"
 
 usage() {
   cat <<'USAGE'
-Usage: backup.sh --env-file FILE --manifest FILE [--check]
+Usage: backup.sh --env-file FILE --manifest FILE [--infrastructure-manifest FILE] [--check]
 USAGE
 }
 
 env_file=""
 release_manifest=""
+infrastructure_manifest=""
 check_only=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --env-file) env_file="$2"; shift 2 ;;
     --manifest) release_manifest="$2"; shift 2 ;;
+    --infrastructure-manifest) infrastructure_manifest="$2"; shift 2 ;;
     --check) check_only=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument: $1" ;;
@@ -43,11 +45,13 @@ if [[ "$check_only" == true ]]; then
 fi
 
 [[ -n "$release_manifest" ]] || { usage >&2; die "release manifest is required for a backup"; }
-load_release_manifest "$release_manifest"
 EKC_ENV_FILE="$env_file"
 export EKC_ENV_FILE
 
 state_dir="${EKC_STATE_DIR:-$REPO_ROOT/.runtime/production}"
+if [[ "${release_manifest##*/}" == current-release.json ]]; then
+  state_dir="$(dirname -- "$release_manifest")"
+fi
 if local_rehearsal; then state_dir="$EKC_LOCAL_STATE"; fi
 mkdir -p "$state_dir"
 lock_dir="$state_dir/.backup.lock"
@@ -61,14 +65,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
-uploads_volume="$(production_uploads_volume)"
+# Freeze the exact manifest we validate, not a path that can change during pg_dump.
+# During deploy only the infrastructure pins come from the incoming release.
+stage_release() {
+  if [[ -n "$infrastructure_manifest" ]]; then
+    write_application_rollback_manifest "$1" "$infrastructure_manifest" "$work_dir/release-manifest.json"
+  else
+    cp "$1" "$work_dir/release-manifest.json"
+  fi
+  load_release_manifest "$work_dir/release-manifest.json"
+}
 
-if ! restic snapshots --latest 1 >/dev/null 2>&1; then
-  restic init
+stage_release "$release_manifest"
+db_revision="$(production_db_revision)"
+# Application rollback leaves additive migrations in place. Use only a recorded,
+# successfully migrated image in this case; never relabel the old image.
+if [[ "$db_revision" != "$RELEASE_ALEMBIC_REVISION" && "${release_manifest##*/}" == current-release.json \
+    && -f "$state_dir/database-release.json" ]]; then
+  stage_release "$state_dir/database-release.json"
 fi
-
+[[ "$db_revision" == "$RELEASE_ALEMBIC_REVISION" ]] \
+  || die "database revision $db_revision does not match backup release $RELEASE_ALEMBIC_REVISION"
+verify_release_revision
+uploads_volume="$(production_uploads_volume)"
 production_compose exec -T postgres sh -ec \
   'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$work_dir/ekc.dump"
+[[ "$(production_db_revision)" == "$db_revision" ]] || die "database revision changed during backup"
 
 docker run --rm --user 10001:10001 --security-opt no-new-privileges:true --cap-drop ALL --entrypoint python \
   -v "$uploads_volume:/source:ro" \
@@ -94,7 +116,6 @@ messages="$(query_count messages)"
 citations="$(query_count citations)"
 audit_logs="$(query_count audit_logs)"
 model_cost_entries="$(query_count model_cost_entries)"
-cp "$release_manifest" "$work_dir/release-manifest.json"
 python3 "$SCRIPT_DIR/backup_manifest.py" \
   --output "$work_dir/backup-manifest.json" \
   --dump "$work_dir/ekc.dump" \
@@ -107,6 +128,9 @@ python3 "$SCRIPT_DIR/backup_manifest.py" \
   --citations "$citations" --audit-logs "$audit_logs" \
   --model-cost-entries "$model_cost_entries"
 
+if ! restic snapshots --latest 1 >/dev/null 2>&1; then
+  restic init
+fi
 (
   cd "$work_dir"
   restic backup --tag ekc --tag daily \

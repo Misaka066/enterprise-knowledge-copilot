@@ -38,10 +38,14 @@ fi
 
 preflight_args=(--env-file "$env_file" --manifest "$manifest")
 if [[ -n "$active_color" ]]; then
+  [[ -f "$state_dir/current-release.json" ]] || die "active deployment lacks current-release.json"
   preflight_args+=(--require-rollback)
+elif [[ -e "$state_dir/current-release.json" ]]; then
+  die "current-release.json exists without an active color"
 fi
 "$SCRIPT_DIR/preflight.sh" "${preflight_args[@]}"
 load_release_manifest "$manifest"
+verify_release_revision
 EKC_ENV_FILE="$env_file"
 EKC_STATE_DIR="$state_dir"
 export EKC_ENV_FILE EKC_STATE_DIR
@@ -55,17 +59,32 @@ else
   target_color=blue
 fi
 
-if [[ -n "$active_color" && -f "$state_dir/current-release.json" ]]; then
+# Wait for PostgreSQL before checking whether this really is an empty first install.
+production_compose up -d --wait postgres redis
+if ! local_rehearsal; then production_compose up -d prometheus grafana alertmanager; fi
+initialize_uploads_permissions
+first_install=false
+if [[ -n "$active_color" ]]; then
+  "$SCRIPT_DIR/backup.sh" --env-file "$env_file" --manifest "$state_dir/current-release.json" \
+    --infrastructure-manifest "$manifest"
   write_application_rollback_manifest "$state_dir/current-release.json" "$manifest" "$state_dir/rollback-release.json"
   cp "$state_dir/current-release.json" "$state_dir/current-release.before.json"
   printf '%s\n' "$active_color" > "$state_dir/rollback-color"
+elif [[ -f "$state_dir/database-release.json" ]]; then
+  # Retry after a first migration succeeded but activation failed.
+  "$SCRIPT_DIR/backup.sh" --env-file "$env_file" --manifest "$state_dir/database-release.json" \
+    --infrastructure-manifest "$manifest"
+else
+  tables="$(production_db_query "SELECT count(*) FROM pg_catalog.pg_tables
+    WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_temp_%'")"
+  [[ "$tables" == 0 ]] || die "existing database has no recorded release; refusing unprotected migration"
+  volume="$(production_uploads_volume)"
+  docker run --rm --network none --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges:true \
+    -v "$volume:/source:ro" --entrypoint python "$EKC_BACKEND_IMAGE" -c \
+    'from pathlib import Path; raise SystemExit(any(p.is_file() for p in Path("/source").rglob("*")))' \
+    || die "cannot prove uploads are empty without a recorded release"
+  first_install=true
 fi
-
-# Shared dependencies come up before the backup. Prometheus, Grafana and
-# Alertmanager remain private networks in production.yml.
-if local_rehearsal; then production_compose up -d postgres redis; else production_compose up -d postgres redis prometheus grafana alertmanager; fi
-initialize_uploads_permissions
-"$SCRIPT_DIR/backup.sh" --env-file "$env_file" --manifest "$manifest"
 
 # Upgrade core infrastructure while the existing application is still active.
 # Subsequent application failures must retain these verified security fixes.
@@ -100,6 +119,16 @@ fi
 # Only additive migrations are allowed in this release path. The deployment
 # runbook requires contract migrations to be a later, independent release.
 production_compose --profile migration run --rm migrate
+[[ "$(production_db_revision)" == "$RELEASE_ALEMBIC_REVISION" ]] \
+  || die "migration did not reach the expected Alembic revision"
+# Application switches and rollbacks must not roll back database identity.
+database_manifest="$(mktemp "$state_dir/.database-release.XXXXXX")"
+cp "$manifest" "$database_manifest"
+mv "$database_manifest" "$state_dir/database-release.json"
+if [[ "$first_install" == true ]]; then
+  # An empty database has no business tables to back up until the first upgrade.
+  "$SCRIPT_DIR/backup.sh" --env-file "$env_file" --manifest "$state_dir/database-release.json"
+fi
 production_compose --profile "$target_color" up -d \
   "backend-$target_color" "frontend-$target_color"
 wait_for_backend_ready "backend-$target_color"

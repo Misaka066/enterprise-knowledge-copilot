@@ -44,6 +44,8 @@ class CitationApplicabilityOut(BaseModel):
 
 
 class CitationOut(BaseModel):
+    citation_index: int | None = None
+    order_verified: bool = False
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID

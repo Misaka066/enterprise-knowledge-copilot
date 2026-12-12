@@ -209,8 +209,17 @@ os.execv(PYTHON_REAL, [PYTHON_REAL, *sys.argv[1:]])
                 run(['docker','build','-t',tag,'-'], data=('FROM '+env[key]+'\nLABEL ekc.rehearsal.release=b\n').encode())
                 images_b[kind] = run(['docker','image','inspect',tag,'--format','{{.Id}}']).stdout.decode().strip()
             evidence['images_b'] = images_b
+            # A and B differ by label only. Read the actual shared schema from
+            # the image, not the older acceptance-purpose compatibility floor.
+            revision = run(
+                ['docker', 'run', '--rm', '-i', '--network', 'none', '--cap-drop', 'ALL',
+                 '--security-opt', 'no-new-privileges:true', '--entrypoint', 'python',
+                 env['REHEARSAL_BACKEND_IMAGE'], '-'],
+                data=(ROOT/'infra/scripts/release_revision.py').read_bytes(),
+            ).stdout.decode().strip()
+            evidence['alembic_revision'] = revision
             for letter in ['a','b']:
-                manifest={'images': {'backend':env['REHEARSAL_BACKEND_IMAGE'], 'frontend':env['REHEARSAL_FRONTEND_IMAGE'], 'worker':env['REHEARSAL_BACKEND_IMAGE'], 'evaluation_worker':env['REHEARSAL_BACKEND_IMAGE']}, 'release':{'git_sha':'rehearsal-'+('blue' if letter == 'a' else 'green'), 'source_tree_sha256':env.get('RELEASE_SOURCE_TREE_SHA256','')},'alembic_revision':'20261105_0051','config_version':'local-rehearsal-v1'}
+                manifest={'images': {'backend':env['REHEARSAL_BACKEND_IMAGE'], 'frontend':env['REHEARSAL_FRONTEND_IMAGE'], 'worker':env['REHEARSAL_BACKEND_IMAGE'], 'evaluation_worker':env['REHEARSAL_BACKEND_IMAGE']}, 'release':{'git_sha':'rehearsal-'+('blue' if letter == 'a' else 'green'), 'source_tree_sha256':env.get('RELEASE_SOURCE_TREE_SHA256','')},'alembic_revision':revision,'config_version':'local-rehearsal-v1'}
                 if letter == 'b':
                     manifest['images'] = dict(backend=images_b['backend'],frontend=images_b['frontend'],worker=images_b['backend'],evaluation_worker=images_b['backend'])
                 manifest['infrastructure_images'] = infrastructure

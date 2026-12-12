@@ -20,6 +20,7 @@ type Module = PromptModule | 'retrieval' | 'rerank' | 'memory';
 type Prompt = { id: string; name: string; module: PromptModule; content: string; content_hash?: string };
 type Experiment = { id: string; name: string; status: string; definition?: ObjectValue };
 type Sample = { id: string; source_kind?: string; status?: string; snapshot?: ObjectValue; annotation?: ObjectValue };
+type SamplingPolicy = { knowledge_base_id: string; enabled: boolean; dataset_id: string | null; target_size: number; last_collected_at?: string | null };
 type Issue = { id: string; case_id: string; category: string; status: string; fix?: ObjectValue; regression_task_id?: string | null; note?: string };
 type Reviews = { selection: { random_case_ids: string[]; focused_case_ids: string[] }; reviews: ObjectValue[]; agreement: unknown };
 type Remote<T> = { data: T; loading: boolean; error: string; refresh: () => void };
@@ -29,7 +30,7 @@ const promptModules: PromptModule[] = ['generation', 'verification', 'planning']
 const issueStatuses: Record<string, string> = { open: '待处理', in_progress: '处理中', fixed: '已修复待回归', resolved: '已解决', dismissed: '已排除' };
 const labels: Record<string, string> = {
   status: '状态', passed: '通过', failed: '未通过', unknown: '未知', inconclusive: '证据不足', not_applicable: '不适用',
-  draft: '草稿', queued: '排队中', running: '运行中', completed: '已完成', pending: '待标注', annotated: '已标注',
+  missing_tasks: '数据不完整', incomplete: '未完整完成', cancelled: '已取消', draft: '草稿', queued: '排队中', running: '运行中', completed: '已完成', pending: '待标注', annotated: '已标注',
   question: '问题', answer: '回答', expected_answer: '参考答案', quality: '质量', machine_quality: '机器判定',
   dimensions: '维度', process: '过程', result: '结果', expression: '表达', core_pass: '核心结果通过', risk_pass: '风险检查通过',
   score: '分数', reason: '理由', reasons: '判定依据', comparison: '比较结果', comparable: '是否可比',
@@ -71,8 +72,8 @@ function validNumber(value: string, min: number, max = Infinity): boolean {
   return value.trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
 }
 
-// Each load owns its response. Changing scope, selection, or refresh invalidates old data immediately.
-function useRemote<T>(load: (signal: AbortSignal) => Promise<T>, empty: T): Remote<T> {
+// Each load owns its response. Keep an open comparison mounted during polling, never across a scope change.
+function useRemote<T>(load: (signal: AbortSignal) => Promise<T>, empty: T, retainOnRefresh = false): Remote<T> {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ load: typeof load; revision: number; data?: T; error: string } | null>(null);
   useEffect(() => {
@@ -85,7 +86,7 @@ function useRemote<T>(load: (signal: AbortSignal) => Promise<T>, empty: T): Remo
     return () => controller.abort();
   }, [load, revision]);
   const current = result?.load === load && result.revision === revision ? result : null;
-  return { data: current?.data ?? empty, loading: !current, error: current?.error ?? '', refresh: () => setRevision(value => value + 1) };
+  return { data: current?.data ?? (retainOnRefresh && result?.load === load ? result.data : undefined) ?? empty, loading: !current, error: current?.error ?? '', refresh: () => setRevision(value => value + 1) };
 }
 function useAction() {
   const request = useRef<AbortController | null>(null);
@@ -126,7 +127,7 @@ function WorkbenchScope({ token, kbId }: Scope) {
   const query = `knowledge_base_id=${encodeURIComponent(kbId)}`;
   const budgets = useRemote<Budget[]>(useCallback(signal => getBudgetDomains(token, kbId, signal), [kbId, token]), []);
   const prompts = useRemote<Prompt[]>(useCallback(signal => apiGet(`${prefix}/prompts?${query}`, token, signal), [query, token]), []);
-  const experiments = useRemote<Experiment[]>(useCallback(signal => apiGet(`${prefix}/experiments?${query}`, token, signal), [query, token]), []);
+  const experiments = useRemote<Experiment[]>(useCallback(signal => apiGet(`${prefix}/experiments?${query}`, token, signal), [query, token]), [], true);
   const datasets = useRemote<Dataset[]>(useCallback(signal => getDatasets(token, kbId, signal), [token, kbId]), []);
   const tasks = useRemote<EvaluationTask[]>(useCallback(signal => getTasks(token, kbId, signal), [token, kbId]), []);
   const snapshots = useRemote<KnowledgeSnapshot[]>(useCallback(signal => listSnapshots(token, kbId, signal), [token, kbId]), []);
@@ -209,9 +210,10 @@ function ExperimentPanel({ token, kbId, budgets, prompts, experiments, datasets,
     const timer = setInterval(() => {
       experiments.refresh();
       tasks.refresh();
+      budgets.refresh();
     }, 5000);
     return () => clearInterval(timer);
-  }, [hasRunningExperiments, experiments, tasks]);
+  }, [hasRunningExperiments, experiments, tasks, budgets]);
   return <div className="space-y-4"><Card><CardHeader><CardTitle>创建 A/B 实验</CardTitle><p className="text-sm text-slate-600">固定题集、快照和累计预算，比较所选模块的两个变体。开发调优实验会自动锁定单一候选模型（不触发备选切换）。</p></CardHeader><CardContent>
     {[['数据集', datasets], ['知识快照', snapshots], ['预算', budgets], ['Prompt', prompts], ['来源任务', tasks]] .map(([name, resource]) => <LoadState key={String(name)} name={String(name)} resource={resource as Remote<unknown>}/>)}
     {!budgets.loading && !budgets.error && !budgets.data.length && <Alert>请先创建累计预算。<Button variant="ghost" size="sm" onClick={goToBudget}>前往累计预算</Button></Alert>}
@@ -265,7 +267,7 @@ function JointAcceptance({ token, kbId, tasks }: Scope & { tasks: Remote<Evaluat
     <Button disabled={action.busy || tasks.loading || !!tasks.error || ids.length < 1 || ids.length > 4} onClick={() => void action.run(signal => apiPost<ObjectValue>(`${prefix}/acceptance`, { knowledge_base_id: kbId, task_ids: ids }, token, signal), '联合验收检查已完成。', setReport)}>检查联合验收</Button>
     {report && <section aria-label="联合验收结果" className="space-y-3 rounded-lg border border-slate-200 p-4"><p className="text-sm font-semibold">联合验收：{label(report.status)}</p>
       <div><h4 className="mb-1 text-sm font-medium">缺失验收组</h4><DataView value={report.missing_groups}/></div>
-      <div><h4 className="mb-1 text-sm font-medium">未通过原因</h4><DataView value={report.reasons}/></div>
+      <div><h4 className="mb-1 text-sm font-medium">未通过原因</h4><DataView value={report.reasons}/>{Array.isArray(report.conflicts) && report.conflicts.length > 0 && <DataView value={report.conflicts}/>}</div>
       <div><h4 className="mb-1 text-sm font-medium">独立回流样本数</h4><DataView value={report.independent_online_cases}/></div>
       <details><summary className="cursor-pointer text-sm text-brand-700">分组、样本与候选身份</summary><DataView value={{ groups: report.groups, online_counts: report.online_counts, candidate_identity: report.candidate_identity }}/></details>
     </section>}
@@ -274,6 +276,18 @@ function JointAcceptance({ token, kbId, tasks }: Scope & { tasks: Remote<Evaluat
 function ExperimentRecord({ token, experiment, refresh }: { token: string; experiment: Experiment; refresh: () => void }) {
   const action = useAction(), comparison = useAction();
   const [report, setReport] = useState<unknown>(undefined);
+  const previousStatus = useRef(experiment.status);
+  useEffect(() => {
+    if (previousStatus.current !== experiment.status && report !== undefined) {
+      const controller = new AbortController();
+      apiGet(`${prefix}/experiments/${encodeURIComponent(experiment.id)}/comparison`, token, controller.signal)
+        .then(value => {
+          if (!controller.signal.aborted) { previousStatus.current = experiment.status; setReport(value); }
+        }).catch(() => { if (!controller.signal.aborted) setReport(undefined); });
+      return () => controller.abort();
+    }
+    previousStatus.current = experiment.status;
+  }, [experiment.id, experiment.status, token, report]);
   return <Card><CardHeader><CardTitle>{experiment.name}</CardTitle><p className="text-sm text-slate-500">{label(experiment.status)}</p></CardHeader><CardContent className="space-y-3">
     <Feedback action={action}/><Feedback action={comparison}/>
     <div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={action.busy || experiment.status !== 'draft'} onClick={() => void action.run(signal => apiPost(`${prefix}/experiments/${encodeURIComponent(experiment.id)}/start`, {}, token, signal), '实验启动请求已提交。', refresh)}>启动实验</Button><Button variant="ghost" disabled={comparison.busy} onClick={() => void comparison.run(signal => apiGet(`${prefix}/experiments/${encodeURIComponent(experiment.id)}/comparison`, token, signal), '比较结果已更新。', setReport)}>查看比较</Button></div>
@@ -284,36 +298,38 @@ function ExperimentRecord({ token, experiment, refresh }: { token: string; exper
 
 function SamplePanel({ token, kbId, datasets }: Scope & { datasets: Remote<Dataset[]> }) {
   const samples = useRemote<Sample[]>(useCallback(signal => apiGet(`${prefix}/samples?knowledge_base_id=${encodeURIComponent(kbId)}`, token, signal), [token, kbId]), []);
-  const savedPolicy = useRemote<{ enabled?: boolean; dataset_id?: string | null; last_collected_at?: string | null } | null>(
-    useCallback(
-      (signal) =>
-        apiGet<{ enabled?: boolean; dataset_id?: string | null; last_collected_at?: string | null }>(
-          `${prefix}/sampling?knowledge_base_id=${encodeURIComponent(kbId)}`,
-          token,
-          signal,
-        ).catch(() => null),
-      [token, kbId],
-    ),
-    null,
-  );
-  const [dataset, setDataset] = useState(''), [enabled, setEnabled] = useState(false), [collection, setCollection] = useState<unknown>(undefined);
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => {
-    if (hydrated || savedPolicy.loading || !savedPolicy.data) return;
-    setEnabled(Boolean(savedPolicy.data.enabled));
-    setDataset(savedPolicy.data.dataset_id ?? '');
-    setHydrated(true);
-  }, [hydrated, savedPolicy.data, savedPolicy.loading]);
+  const savedPolicy = useRemote<SamplingPolicy | null>(useCallback(async (signal: AbortSignal) => {
+    const row = await apiGet<SamplingPolicy>(`${prefix}/sampling?knowledge_base_id=${encodeURIComponent(kbId)}`, token, signal);
+    // Even an unconfigured KB returns an explicit default policy. Never synthesize one on a failed read.
+    if (!row || row.knowledge_base_id !== kbId || typeof row.enabled !== 'boolean' ||
+        !Number.isInteger(row.target_size) || row.target_size < 100 || row.target_size > 1000 ||
+        (row.dataset_id !== null && typeof row.dataset_id !== 'string')) {
+      throw new Error('未获取到当前知识库的完整采样策略。');
+    }
+    return row;
+  }, [token, kbId]), null);
+  const [draft, setDraft] = useState<{ enabled?: boolean; dataset?: string }>({});
+  const [collection, setCollection] = useState<unknown>(undefined);
+  const current = savedPolicy.data;
+  const dataset = draft.dataset ?? current?.dataset_id ?? '';
+  const enabled = draft.enabled ?? current?.enabled ?? false;
   const policy = useAction(), collect = useAction();
   const targets = datasets.data.filter(row => row.evaluation_config?.dataset_role === 'online' && row.kind !== 'agent_contract');
   const validTarget = !dataset || targets.some(row => row.id === dataset);
-  return <div className="space-y-4"><Card><CardHeader><CardTitle>设置回流采样</CardTitle><p className="text-sm text-slate-600">目标为 100 条独立样本；标注后才能用于评测。{savedPolicy.data?.last_collected_at ? ` 上次采集：${new Date(savedPolicy.data.last_collected_at).toLocaleString('zh-CN')}` : ''}</p></CardHeader><CardContent className="space-y-4">
-    <LoadState resource={datasets} name="数据集"/><Feedback action={policy}/><Feedback action={collect}/>
-    <form onSubmit={event => { event.preventDefault(); if (validTarget) void policy.run(signal => apiPost(`${prefix}/sampling`, { knowledge_base_id: kbId, enabled, target_size: 100, dataset_id: dataset || null }, token, signal), '采样策略已保存。', () => { datasets.refresh(); savedPolicy.refresh(); }); }}>
-      <fieldset disabled={policy.busy || collect.busy} className="min-w-0 space-y-4">
-        <Select label="采样目标题集" value={dataset} onChange={e => setDataset(e.target.value)} disabled={datasets.loading} helperText="仅可选择现网回流集合；自动创建的集合支持 RAG + Agent。"><option value="">沿用已有策略或自动创建回流集合</option>{targets.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
-        <label className="flex min-h-11 items-center gap-2 text-sm"><Checkbox checked={enabled} onChange={e => setEnabled(e.target.checked)}/>启用采样</label>
-        <Button type="submit" disabled={datasets.loading || !validTarget}>保存采样策略</Button>
+  const locked = !current || policy.busy || collect.busy || datasets.loading || !!datasets.error;
+  return <div className="space-y-4"><Card><CardHeader><CardTitle>设置回流采样</CardTitle>{current && <p className="text-sm text-slate-600">目标为 {current.target_size} 条独立样本；标注后才能用于评测。{current.last_collected_at ? ` 上次采集：${new Date(current.last_collected_at).toLocaleString('zh-CN')}` : ''}</p>}</CardHeader><CardContent className="space-y-4">
+    <LoadState resource={savedPolicy} name="采样策略"/><LoadState resource={datasets} name="数据集"/><Feedback action={policy}/><Feedback action={collect}/>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (locked || !validTarget) return;
+      void policy.run(signal => apiPost(`${prefix}/sampling`, {
+        knowledge_base_id: kbId, enabled, target_size: current.target_size, dataset_id: dataset || null,
+      }, token, signal), '采样策略已保存。', () => { setDraft({}); datasets.refresh(); savedPolicy.refresh(); });
+    }}>
+      <fieldset disabled={locked} className="min-w-0 space-y-4">
+        <Select label="采样目标题集" value={dataset} onChange={e => setDraft({ ...draft, dataset: e.target.value })} helperText="仅可选择现网回流集合；自动创建的集合支持 RAG + Agent。"><option value="">沿用已有策略或自动创建回流集合</option>{targets.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><Checkbox checked={enabled} onChange={e => setDraft({ ...draft, enabled: e.target.checked })}/>启用采样</label>
+        <Button type="submit" disabled={!validTarget}>保存采样策略</Button>
       </fieldset>
     </form>
     <Button variant="secondary" disabled={policy.busy || collect.busy} onClick={() => void collect.run(signal => apiPost(`${prefix}/sampling/${encodeURIComponent(kbId)}/collect`, {}, token, signal), '采样请求已完成。', result => { setCollection(result); samples.refresh(); })}>立即采集</Button>

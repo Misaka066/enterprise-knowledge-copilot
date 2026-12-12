@@ -153,6 +153,12 @@ async def test_atomic_start_idempotency_worker_and_shared_budget(monkeypatch):
                 task = await db.get(EvaluationTask, ids[1])
                 task.config = {**task.config, 'purpose': 'acceptance'}
                 await db.commit()
+            with pytest.raises(ValueError, match='development_acceptance_leakage'):
+                await worker.task_reserve(entries[2])
+            async with sessions() as db:
+                task = await db.get(EvaluationTask, ids[1])
+                task.config = {**task.config, 'cases': [{'case_id': 'fresh', 'question': '我的账号何时开通'}]}
+                await db.commit()
             await worker.task_reserve(entries[2])
             async with sessions() as db:
                 totals = await budget_totals(db, await db.get(EvaluationBudgetDomain, budget.id))

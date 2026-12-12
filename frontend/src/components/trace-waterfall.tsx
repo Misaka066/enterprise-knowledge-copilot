@@ -87,8 +87,8 @@ export function TraceWaterfall({
         <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
           <dt className="text-[11px] text-slate-500">模型调用 / 纠正</dt>
           <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-950">
-            {trace.calls.model_calls ?? invocations.length} 次
-            {trace.calls.corrections ? ` · 纠正 ${trace.calls.corrections}` : ""}
+            {trace.calls?.model_calls ?? (invocations.length || "未记录")} 次
+            {trace.calls?.corrections ? ` · 纠正 ${trace.calls.corrections}` : ""}
           </dd>
         </div>
         <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
@@ -100,6 +100,9 @@ export function TraceWaterfall({
         </div>
       </dl>
 
+      {trace.failover_count == null && !failovers.length && (
+        <p className="text-xs text-slate-500">这条记录未采集供应商切换信息。</p>
+      )}
       {failovers.length > 0 ? (
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
           <p className="font-semibold">本轮触发 {failovers.length} 次备选供应商自动切换</p>
@@ -137,7 +140,8 @@ export function TraceWaterfall({
                 <li key={`${stage.name}-${idx}`} className="space-y-1">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="min-w-0 truncate font-medium text-slate-800">
-                      {idx + 1}. {stage.label}
+                      {idx + 1}. {stage.label}{stage.round && stage.round > 1 ? ` · 第 ${stage.round} 轮` : ""}
+                      {stage.status === "skipped" ? " · 跳过" : stage.status === "failed" ? " · 失败" : stage.status === "degraded" ? " · 降级" : ""}
                     </span>
                     <span className="shrink-0 font-mono tabular-nums text-slate-600">
                       {formatDurationMs(stage.duration_ms)}

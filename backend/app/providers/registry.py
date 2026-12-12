@@ -74,6 +74,12 @@ def _resilience_enabled(runtime_settings: dict[str, Any] | None) -> bool:
     return not settings.debug
 
 
+def _route_label(runtime, provider, model, capability):
+    from hashlib import sha256
+    rid = _route_id(runtime, provider, model, capability)
+    return f"{provider}:{model}@{sha256(rid.encode()).hexdigest()[:16]}"
+
+
 def _route_id(runtime_settings: dict[str, Any] | None, provider: str, model: str, capability: str) -> str:
     # 熔断/健康路由键必须按能力隔离:embedding 的连续失败不得打开 chat 的熔断
     # (反之亦然),因此只取该能力自己的连接 ID,且始终带能力后缀。
@@ -84,7 +90,7 @@ def _route_id(runtime_settings: dict[str, Any] | None, provider: str, model: str
         if not connection_id and capability == "llm":
             connection_id = str(runtime_settings.get("provider_connection_id") or "")
     if connection_id:
-        return f"{connection_id}:{capability}"
+        return f"{connection_id}:{model.strip()}:{capability}"
     return f"{provider}:{model}:{capability}"
 
 
@@ -261,6 +267,10 @@ def get_llm(
     provider, model, base_url, api_key, route_capability, allow_primary_fallback = (
         _resolve_llm_route(runtime_settings, purpose=purpose)
     )
+    if route_capability == "router" and allow_primary_fallback and runtime_settings:
+        # A router model override shares the connection, but has its own circuit.
+        runtime_settings = {**runtime_settings, "router_connection_id":
+                            runtime_settings.get("llm_connection_id") or runtime_settings.get("provider_connection_id")}
     cap_settings = runtime_settings or {"llm_max_output_tokens": settings.llm_max_output_tokens}
     cap = output_token_cap(cap_settings, purpose, max_output_tokens)
     llm = _resilient_llm(
@@ -303,12 +313,12 @@ def get_llm(
             cap=fallback_cap,
             purpose=purpose,
         )
-        built_fallbacks.append((fallback_llm, f"{fallback_provider}:{fallback_model}"))
+        built_fallbacks.append((fallback_llm, _route_label(fallback_runtime, fallback_provider, fallback_model, "llm")))
     if built_fallbacks:
         llm = FailoverLLM(
             llm,
             fallbacks=built_fallbacks,
-            primary_label=f"{provider}:{model}",
+            primary_label=_route_label(runtime_settings, provider, model, route_capability),
         )
     if (runtime_settings or {}).get("_evaluation_modules") and purpose in PURPOSE_MODULE:
         llm = ConfiguredLLM(llm, prompt=runtime_settings.get("_evaluation_prompt"),
@@ -487,12 +497,12 @@ def get_reranker(runtime_settings: dict[str, Any] | None = None) -> RerankProvid
                 base_url=str(fallback_runtime.get("rerank_base_url") or settings.rerank_base_url),
                 api_key=str(fallback_runtime.get("rerank_api_key") or ""),
             )
-            built_fallbacks.append((fb_reranker, f"{fb_provider}:{fb_model}"))
+            built_fallbacks.append((fb_reranker, _route_label(fallback_runtime, fb_provider, fb_model, "rerank")))
     if built_fallbacks:
         reranker = FailoverReranker(
             reranker,
             built_fallbacks,
-            primary_label=f"{provider}:{model}",
+            primary_label=_route_label(runtime_settings, provider, model, "rerank"),
         )
     return reranker
 

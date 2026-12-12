@@ -38,8 +38,8 @@ async def scoped_runtime(db, workspace_id, user_id, knowledge_base_id, purpose='
     )
     if state.get('state') in {'circuit_open', 'fallback_unavailable'}:
         raise RuntimeError('acceptance_workspace_consumption_disabled')
-    from app.services.eval_service import attach_judge_runtime
-    return await attach_judge_runtime(db, runtime) if purpose == 'quality' else runtime
+    from app.services.evaluation_platform_service import evaluation_runtime
+    return await evaluation_runtime(db, runtime) if purpose == 'quality' else runtime
 
 
 async def run(workspace_id, enable, user_id, knowledge_base_id, purpose='quality'):

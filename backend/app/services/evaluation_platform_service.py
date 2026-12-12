@@ -86,8 +86,14 @@ async def runtime_for(db, kb, user):
     runtime, _ = await resolve_workspace_runtime_settings(
         db, kb.workspace_id, await get_effective_settings(db)
     )
+    return await evaluation_runtime(db, runtime)
+
+
+async def evaluation_runtime(db, runtime):
+    """Use identical offline overrides for preflight, submit and worker execution."""
     from app.services.eval_service import attach_judge_runtime
     from app.config import settings
+    runtime = dict(runtime)
     # Offline runs use the real retry path even when their isolated DB runs in
     # DEBUG. Freeze the effective policy with the candidate's execution identity.
     runtime.update(
@@ -269,6 +275,19 @@ async def submit_task(db, user, payload, key, *, commit=True, runtime_override=N
         if existing.config.get("request_hash") != request_hash:
             raise ValueError("idempotency_conflict")
         return existing
+    from app.evaluation.eligibility import validate_execution, require_isolation
+    cases = version.cases
+    if payload.case_ids:
+        wanted = set(payload.case_ids)
+        cases = [c for c in cases if c.get("case_id") in wanted]
+        if len(cases) != len(wanted):
+            raise ValueError("unknown_selected_case")
+    validate_execution(version.kind, cases, payload.run_generation, purpose=payload.purpose,
+                       role=(version.evaluation_config or {}).get("dataset_role"),
+                       domain=payload.budget_domain_id, selected=payload.case_ids,
+                       mode=(extra_config or {}).get("mode", "end_to_end"))
+    if payload.purpose == "acceptance":
+        await require_isolation(db, kb.id, cases, viewer=user)
     if payload.baseline_run_id:
         from app.models.eval import EvalRun
 
@@ -276,6 +295,9 @@ async def submit_task(db, user, payload, key, *, commit=True, runtime_override=N
         if not baseline or baseline.knowledge_base_id != kb.id or baseline.status != "completed":
             raise ValueError("baseline_scope_mismatch")
     runtime = runtime_override or await runtime_for(db, kb, user)
+    if payload.purpose == "acceptance":
+        from app.evaluation.eligibility import validate_fixed_route
+        validate_fixed_route(runtime)
     from app.models.acceptance_budget import WorkspaceAcceptanceBudget
     cap = await db.get(WorkspaceAcceptanceBudget, kb.workspace_id)
     acceptance_mode = cap is not None and cap.purpose == 'quality'
@@ -299,14 +321,6 @@ async def submit_task(db, user, payload, key, *, commit=True, runtime_override=N
 
     judge = _judge_runtime(runtime, strict=False) if payload.run_generation else None
 
-    cases = version.cases
-    if payload.case_ids:
-        wanted = set(payload.case_ids)
-        cases = [c for c in cases if c.get("case_id") in wanted]
-        if len(cases) != len(wanted):
-            raise ValueError("unknown_selected_case")
-        if payload.purpose == "acceptance":
-            raise ValueError("acceptance_requires_complete_dataset")
     if payload.budget_domain_id:
         from app.models.evaluation_platform import EvaluationBudgetDomain
         domain = await db.get(EvaluationBudgetDomain, payload.budget_domain_id)

@@ -6,6 +6,10 @@ on:
     branches: ["**"]
   workflow_dispatch:
   workflow_call:
+    outputs:
+      alembic_revision:
+        description: Sole Alembic head checked against a migrated PostgreSQL database
+        value: ${{ jobs.postgres-contracts.outputs.alembic_revision }}
 
 permissions:
   contents: read
@@ -54,6 +58,8 @@ jobs:
           ./scripts/verify.ps1 @verifyArgs
 
   postgres-contracts:
+    outputs:
+      alembic_revision: ${{ steps.schema.outputs.revision }}
     name: PostgreSQL migration and concurrency contracts
     needs: verify
     runs-on: ubuntu-latest
@@ -96,18 +102,25 @@ jobs:
       - name: Install locked backend dependencies
         working-directory: backend
         run: uv sync --locked
+      - name: Resolve the release schema from the migration graph
+        id: schema
+        working-directory: backend
+        run: |
+          revision="$(uv run --locked python ../infra/scripts/release_revision.py)"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - name: Upgrade a clean PostgreSQL database to head
         working-directory: backend
         run: uv run --locked alembic upgrade head
       - name: Exercise migrated PostgreSQL constraints and chat lease fencing
         working-directory: backend
+        env:
+          EXPECTED_ALEMBIC_REVISION: ${{ steps.schema.outputs.revision }}
         run: |
           uv run --locked python - <<'PY'
           import asyncio
+          import os
           import uuid
 
-          from alembic.config import Config
-          from alembic.script import ScriptDirectory
           from sqlalchemy import text
           from sqlalchemy.exc import IntegrityError
 
@@ -123,16 +136,15 @@ jobs:
 
 
           async def main() -> None:
-              heads = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
-              assert len(heads) == 1, f"expected one Alembic head, got {heads}"
+              expected = os.environ["EXPECTED_ALEMBIC_REVISION"]
 
               owner_id = uuid.uuid4()
               second_user_id = uuid.uuid4()
               workspace_id = uuid.uuid4()
               conversation_id = uuid.uuid4()
               async with SessionLocal() as db:
-                  current = await db.scalar(text("SELECT version_num FROM alembic_version"))
-                  assert current == heads[0], f"database at {current}, expected {heads[0]}"
+                  current = (await db.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+                  assert current == expected, f"database at {current}, expected {expected}"
                   db.add_all(
                       [
                           User(
@@ -221,6 +233,7 @@ jobs:
           PYTHONPATH=. uv run --locked pytest \
             tests/test_postgres_beta_invariants.py \
             tests/test_p1_governance_locks.py \
+            tests/test_migration_0054.py \
             tests/test_migration_0027_0031.py \
             tests/test_model_budget.py \
             tests/test_user_budget.py -q

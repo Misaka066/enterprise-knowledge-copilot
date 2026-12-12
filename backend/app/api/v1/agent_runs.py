@@ -31,6 +31,8 @@ from app.services.agent_run_service import (
 )
 from app.services import chat_service
 
+from app.services.public_diagnostics import public_payload
+
 router = APIRouter()
 
 
@@ -38,10 +40,10 @@ def _sse(payload: dict) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
-async def _encode_sse(events: AsyncIterator[AgentRunEvent]) -> AsyncIterator[str]:
+async def _encode_sse(events: AsyncIterator[AgentRunEvent], *, include_admin_metrics: bool = False) -> AsyncIterator[str]:
     try:
         async for event in events:
-            yield _sse(event)
+            yield _sse(event if include_admin_metrics else public_payload(event))
     finally:
         await events.aclose()
 
@@ -73,31 +75,14 @@ def _out(run: AgentRun) -> AgentRunOut:
 def _strip_run_timing(out: AgentRunOut) -> AgentRunOut:
     if not isinstance(out, AgentRunOut):
         return out
-    sanitized_steps = [
-        step.model_copy(
-            update={
-                "duration_ms": None,
-                "result": {
-                    k: v
-                    for k, v in (step.result or {}).items()
-                    if k != "_timing"
-                },
-            }
-        )
-        for step in out.steps
-    ]
-    sanitized_result = (
-        {k: v for k, v in out.result.items() if k != "_timing"}
-        if isinstance(out.result, dict)
-        else {}
-    )
-    return out.model_copy(
-        update={
-            "total_duration_ms": None,
-            "result": sanitized_result,
-            "steps": sanitized_steps,
-        }
-    )
+    return out.model_copy(update={
+        "total_duration_ms": None,
+        "result": public_payload(out.result or {}),
+        "model_cost": 0.0,
+        "steps": [step.model_copy(update={
+            "duration_ms": None, "result": public_payload(step.result or {}),
+        }) for step in out.steps],
+    })
 
 
 def _out_for_context(run: AgentRun, context: AuthContext) -> AgentRunOut:
@@ -151,7 +136,7 @@ async def _attach_model_cost(db: AsyncSession, run: AgentRun) -> AgentRun:
     run.__dict__["model_cost"] = float(
         (await db.scalar(
             select(func.coalesce(func.sum(ModelCostEntry.actual_cost), 0)).where(
-                ModelCostEntry.agent_run_id == run.id
+                ModelCostEntry.agent_run_id == run.id, ModelCostEntry.status.in_(("settled", "charged"))
             )
         )) or 0
     )
@@ -297,7 +282,7 @@ async def list_agent_runs(
     )
     model_cost = (
         select(func.coalesce(func.sum(ModelCostEntry.actual_cost), 0))
-        .where(ModelCostEntry.agent_run_id == AgentRun.id)
+        .where(ModelCostEntry.agent_run_id == AgentRun.id, ModelCostEntry.status.in_(("settled", "charged")))
         .correlate(AgentRun)
         .scalar_subquery()
     )
@@ -394,7 +379,7 @@ async def list_agent_runs(
             result=(
                 {}
                 if pending_approval_for and user.role == "admin" and run.demo_session_id is not None
-                else run.result
+                else run.result if user.role == "admin" and not context.is_demo else public_payload(run.result)
             ),
             error=(
                 None
@@ -405,7 +390,7 @@ async def list_agent_runs(
             pending_approval_id=approval_id,
             pending_approval_tool=approval_tool,
             pending_approval_expires_at=approval_expires_at,
-            model_cost=float(cost or 0),
+            model_cost=float(cost or 0) if user.role == "admin" and not context.is_demo else 0.0,
             created_at=run.created_at,
             updated_at=run.updated_at,
         )
@@ -489,7 +474,7 @@ async def create_agent_run(
         )
 
     return StreamingResponse(
-        _encode_sse(coordinator.stream(handle)),
+        _encode_sse(coordinator.stream(handle), include_admin_metrics=user.role == "admin" and not context.is_demo),
         media_type="text/event-stream",
     )
 

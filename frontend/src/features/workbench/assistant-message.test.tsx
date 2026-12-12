@@ -40,6 +40,17 @@ const message: Message = {
 };
 
 describe("AssistantMessage", () => {
+  it("never guesses missing citation numbers or an unverified historical order", () => {
+    const onCitation = vi.fn();
+    const second = { ...citation, citation_index: 2 };
+    const { rerender } = render(<AssistantMessage message={{ ...message, content: "规则 [1]，例外 [2]", citations: [second] }} onCitation={onCitation}/>);
+    expect(screen.queryByRole("button", { name: "查看引用 1" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "查看引用 2" }));
+    expect(onCitation.mock.calls[0][0]).toEqual(second);
+    rerender(<AssistantMessage message={{ ...message, citations: [{ ...citation, order_verified: false }] }} onCitation={onCitation}/>);
+    expect(screen.queryByRole("button", { name: "查看引用 1" })).toBeNull();
+    expect(screen.getByText(/历史引用顺序无法确认/)).toBeVisible();
+  });
   it("preserves personal history quotes and links to the source conversation", () => {
     const source = "/?conversation=0134eb7b-8ba4-4be4-8d0b-4e8b26bee055";
     render(
@@ -144,8 +155,8 @@ describe("AssistantMessage", () => {
     expect(screen.getByText(/\| x \| y \|/).closest("code")).not.toBeNull();
   });
 
-  it("hides sources and ratings for a no-context refusal but lets the user report it", async () => {
-    const onFeedback = vi.fn(async () => undefined);
+  it.each([true, false])("reports a no-context refusal and shows whether a case opened (%s)", async (opened) => {
+    const onFeedback = vi.fn(async () => opened);
     render(
       <OverlayProvider>
         <AssistantMessage
@@ -177,7 +188,7 @@ describe("AssistantMessage", () => {
       reason: "wrong_refusal",
       comment: "知识库里应该有相关资料",
     }));
-    expect(await screen.findByText("已报告，维护人员会跟进")).toBeInTheDocument();
+    expect(await screen.findByText(opened ? "已报告，维护人员会跟进" : "已记录本次体验反馈")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "报告未解决的问题" })).toBeDisabled();
   });
 

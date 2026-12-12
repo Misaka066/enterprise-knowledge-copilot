@@ -114,6 +114,7 @@ class FeedbackCase(UUIDMixin, TimestampMixin, Base):
     linked_eval_question_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("eval_questions.id", ondelete="SET NULL"), nullable=True
     )
+    regression_token: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     regression_status: Mapped[str] = mapped_column(
         String(16), default="not_run", server_default="not_run"
     )  # not_run | pending | passed | failed

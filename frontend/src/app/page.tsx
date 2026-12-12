@@ -819,7 +819,8 @@ function UnifiedWorkbench() {
     setMessages((current) => current.map((message) => (
       message.id === messageId ? { ...message, feedback_case: saved.case ?? null } : message
     )));
-  }, [token]);
+    return !!saved.case && !session.user?.is_demo;
+  }, [token, session.user?.is_demo]);
 
   const resolveClarification = useCallback((next: Clarification, option: string) => {
     if (!next) return;

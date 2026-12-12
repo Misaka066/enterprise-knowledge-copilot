@@ -382,15 +382,15 @@ class ProviderResilienceTest(unittest.IsolatedAsyncioTestCase):
         llm = get_llm(runtime)
         self.assertIsInstance(llm, FailoverLLM)
         self.assertEqual(2, len(llm.fallbacks))
-        self.assertEqual("conn-primary:llm", llm.primary.route_id)
-        self.assertEqual("conn-backup-1:llm", llm.fallbacks[0][0].route_id)
-        self.assertEqual("conn-backup-2:llm", llm.fallbacks[1][0].route_id)
+        self.assertEqual("conn-primary:primary-llm:llm", llm.primary.route_id)
+        self.assertEqual("conn-backup-1:backup-1:llm", llm.fallbacks[0][0].route_id)
+        self.assertEqual("conn-backup-2:backup-2:llm", llm.fallbacks[1][0].route_id)
 
         reranker = get_reranker(runtime)
         self.assertIsInstance(reranker, FailoverReranker)
         self.assertEqual(1, len(reranker.fallbacks))
-        self.assertEqual("conn-r1:rerank", reranker.primary.route_id)
-        self.assertEqual("conn-r2:rerank", reranker.fallbacks[0][0].route_id)
+        self.assertEqual("conn-r1:rerank-primary:rerank", reranker.primary.route_id)
+        self.assertEqual("conn-r2:rerank-backup:rerank", reranker.fallbacks[0][0].route_id)
 
     async def test_runtime_health_hashes_route_and_uses_metadata_probe_without_exposing_credentials(self) -> None:
         store = _Store()
@@ -431,7 +431,7 @@ class RouteIsolationTest(unittest.TestCase):
         embedding_route = _route_id(runtime, "openai", "embed-test", "embedding")
         rerank_route = _route_id(runtime, "api", "rerank-test", "rerank")
 
-        self.assertEqual("conn-llm:llm", llm_route)
+        self.assertEqual("conn-llm:gpt-test:llm", llm_route)
         self.assertEqual("openai:embed-test:embedding", embedding_route)
         self.assertEqual("api:rerank-test:rerank", rerank_route)
         self.assertEqual(3, len({llm_route, embedding_route, rerank_route}))

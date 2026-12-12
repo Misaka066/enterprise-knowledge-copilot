@@ -290,6 +290,7 @@ class ChatTurnCoordinator:
             token_in=token_in,
             token_out=token_out,
             cost=execution_cost,
+            execution=execution,
             verification_reason=(
                 "workspace_budget_circuit" if is_workspace_circuit else "budget_exhausted"
             ),
@@ -376,6 +377,7 @@ class ChatTurnCoordinator:
             token_in=token_in,
             token_out=token_out,
             cost=execution_cost,
+            execution=execution,
             content=failure_message,
             verification_reason=failure_reason,
             db=db,
@@ -522,14 +524,15 @@ class ChatTurnCoordinator:
                     raise
                 terminal_persisted = True
                 completed = True
+                changed = any(c.get("source_available") is False for c in citations)
                 yield {
                     "type": "done",
                     "message_id": str(message_id),
                     "conversation_id": str(conversation_id),
                     "citations": citations,
                     "confidence": event.verification.confidence,
-                    "verification_status": event.verification.status,
-                    "verification_reason": event.verification.reason,
+                    "verification_status": "partial" if changed else event.verification.status,
+                    "verification_reason": "citation_source_changed" if changed else event.verification.reason,
                     "verification_mode": event.verification.verification_mode,
                     "trace_id": event.trace_id,
                     "route": event.route,

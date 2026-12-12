@@ -41,7 +41,7 @@ from app.observability.metrics import (
 )
 from app.observability.operational_state import refresh_operational_freshness
 from app.services.agent_run_service import cleanup_expired_approvals
-from app.services.document_service import supersede_older_pending_versions
+from app.services.document_service import restore_cancelled_document, supersede_older_pending_versions
 from app.services.feedback_fix_link import on_fix_content_changed
 from app.services.graph_job_service import (
     GraphJobEnqueueError,
@@ -68,6 +68,34 @@ MAX_JOB_TRIES = 3
 RETRY_DEFER_SECONDS = 1
 
 
+def _stale_cutoff() -> datetime:
+    return datetime.now(timezone.utc) - timedelta(seconds=max(30, settings.worker_stale_job_seconds))
+
+
+def _initial_dispatch_ids(cutoff: datetime):
+    """Lease clean document jobs not yet claimed, including commit-before-enqueue crashes.
+
+    Both cron tasks and startup share the same queue. Rate-limit retries by
+    last dispatch, not creation time: an old Redis backlog must not occupy
+    every batch. A deferred graph build has a different dispatch contract.
+    """
+    due_since = func.coalesce(IngestJob.started_at, IngestJob.created_at)
+    return (
+        select(IngestJob.id)
+        .join(DocumentVersion, DocumentVersion.id == IngestJob.document_version_id)
+        .where(
+            IngestJob.status == "pending",
+            IngestJob.attempts == 0,
+            DocumentVersion.document_id == IngestJob.document_id,
+            DocumentVersion.scan_status == "clean",
+            due_since < cutoff,
+        )
+        .order_by(due_since, IngestJob.id)
+        .limit(20)
+        .with_for_update(of=IngestJob, skip_locked=True)
+    )
+
+
 async def scan_pending_uploads(ctx: dict) -> dict:
     """Retry quarantined uploads; scanner outages leave durable state pending."""
 
@@ -87,7 +115,14 @@ async def scan_pending_uploads(ctx: dict) -> dict:
         )
         # A quarantined backlog or scanner outage must not starve jobs that
         # have already passed scanning and only need a Redis delivery.
-        ready = (await db.execute(pending.where(DocumentVersion.scan_status == "clean"))).all()
+        ready = (
+            await db.execute(
+                update(IngestJob)
+                .where(IngestJob.id.in_(_initial_dispatch_ids(_stale_cutoff())))
+                .values(started_at=datetime.now(timezone.utc))
+                .returning(IngestJob.id, IngestJob.type)
+            )
+        ).all()
         queued.extend((str(job_id), job_type) for job_id, job_type in ready)
         rows = (
             await db.execute(
@@ -144,6 +179,7 @@ async def scan_pending_uploads(ctx: dict) -> dict:
             version.scan_status = "clean"
             version.scan_error = None
             version.scanned_at = datetime.now(timezone.utc)
+            job.started_at = version.scanned_at  # initial delivery lease, not an attempt
             await db.commit()
             queued.append((str(job.id), job_type))
             clean += 1
@@ -210,25 +246,6 @@ def _complete_job_cancellation(job: IngestJob, now: datetime) -> None:
     job.heartbeat_at = now
     job.finished_at = now
     job.progress_seq = (job.progress_seq or 0) + 1
-
-
-async def _restore_cancelled_document(db: AsyncSession, job: IngestJob) -> None:
-    if job.document_id is None:
-        return
-    document = await db.get(
-        Document, job.document_id, with_for_update=True, populate_existing=True
-    )
-    if document is None or document.current_version_id is not None or document.status != "parsing":
-        return
-    active_job = await db.scalar(
-        select(IngestJob.id).where(
-            IngestJob.document_id == document.id,
-            IngestJob.id != job.id,
-            IngestJob.status.in_(("pending", "running", "cancel_requested")),
-        ).limit(1)
-    )
-    if active_job is None:
-        document.status = "failed"
 
 
 async def _persist_job_progress(job_id: uuid.UUID, attempt: int, progress: int) -> bool:
@@ -521,7 +538,8 @@ async def _converge_pending_recovery_failure(
             await recovery_db.rollback()
             return False
         locked.status = "failed"
-        locked.retryable = True
+        locked.retryable = locked.type == "extract_graph"
+        locked.failure_kind = "enqueue_failed"
         if locked.error is None:
             locked.error = reason[:2000]
         locked.started_at = None
@@ -534,9 +552,7 @@ async def _converge_pending_recovery_failure(
 async def recover_stale_jobs(ctx: dict) -> dict:
     """Recover abandoned execution/dispatch leases and finish abandoned cancellations."""
 
-    cutoff = datetime.now(timezone.utc) - timedelta(
-        seconds=max(30, settings.worker_stale_job_seconds)
-    )
+    cutoff = _stale_cutoff()
     recovered: list[tuple[uuid.UUID, str, int, datetime]] = []
     failed = cancelled = 0
     async with SessionLocal() as db:
@@ -554,6 +570,7 @@ async def recover_stale_jobs(ctx: dict) -> dict:
                             IngestJob.attempts > 0,
                             IngestJob.started_at < cutoff,
                         ),
+                        IngestJob.id.in_(_initial_dispatch_ids(cutoff)),
                     ),
                 )
                 .with_for_update(skip_locked=True)
@@ -563,8 +580,14 @@ async def recover_stale_jobs(ctx: dict) -> dict:
         for job in jobs:
             if job.status == "cancel_requested":
                 _complete_job_cancellation(job, now)
-                await _restore_cancelled_document(db, job)
+                await restore_cancelled_document(db, job)
                 cancelled += 1
+                continue
+            if job.status == "pending" and job.attempts == 0:
+                # Reserve only delivery. The first accepted worker still owns
+                # attempt 1, even when a previous enqueue lost its acknowledgement.
+                job.started_at = now
+                recovered.append((job.id, job.type, 0, now))
                 continue
             job.progress_seq = (job.progress_seq or 0) + 1
             job.heartbeat_at = now
@@ -576,6 +599,7 @@ async def recover_stale_jobs(ctx: dict) -> dict:
             elif job.attempts >= MAX_JOB_TRIES:
                 job.status = "failed"
                 job.retryable = False
+                job.failure_kind = "exhausted"
                 if job.error is None:
                     job.error = "worker heartbeat expired; retry limit reached"
                 job.finished_at = now
@@ -584,6 +608,7 @@ async def recover_stale_jobs(ctx: dict) -> dict:
                 next_attempt = max(0, int(job.attempts or 0)) + 1
                 job.status = "pending"
                 job.retryable = True
+                job.failure_kind = "auto_retry"
                 job.finished_at = None
                 job.started_at = now
                 # A recovered job re-enters as a brand-new arq job (force=True),
@@ -609,6 +634,17 @@ async def recover_stale_jobs(ctx: dict) -> dict:
                 lease_started_at=lease_started_at,
                 reason=f"worker recovery enqueue unsupported job type: {job_type}",
             )
+            continue
+        if next_attempt == 0:
+            try:
+                # The original Arq id deduplicates delivery before and after a crash.
+                await enqueue(str(job_id))
+            except Exception:
+                # This may already be in Redis. Leave the lease retryable without
+                # overwriting a concurrent claim, cancellation or completion.
+                logger.warning("Initial dispatch delayed for job %s", job_id)
+                continue
+            enqueued += 1
             continue
         try:
             await enqueue(
@@ -671,6 +707,10 @@ def _claim_job_attempt(
     )
     if marker_error is not None:
         return f"invalid force recovery marker: {marker_error}"
+    if getattr(job, "failure_kind", None) == "retried":
+        return "job replaced by manual retry"
+    if job.status == "failed" and not job.retryable and job.failure_kind == "enqueue_failed":
+        return "job delivery already closed"
     if job.status == "completed":
         return "job already completed"
     if job.status == "cancel_requested":
@@ -752,7 +792,7 @@ async def _run(
         if skip_reason is not None:
             if job.status == "cancelled":
                 if cancellation_requested:
-                    await _restore_cancelled_document(db, job)
+                    await restore_cancelled_document(db, job)
                 await db.commit()
                 return {"status": "cancelled", "job_id": job_id_str}
             return {"status": "skipped", "reason": skip_reason}
@@ -823,6 +863,11 @@ async def _run(
 
         async def before_write() -> None:
             await _lock_running_attempt(db, job_id, attempt)
+            # The final chunk writes reference both parent and version. Lock
+            # the parent before any autoflush or FK lock, as in manual publish.
+            await db.get(
+                Document, document_id, with_for_update=True, execution_options={"autoflush": False}
+            )
 
         job.status = "running"
         job.started_at = datetime.now(timezone.utc)
@@ -830,6 +875,7 @@ async def _run(
         job.progress = max(int(job.progress or 0), 10)
         job.progress_seq = (job.progress_seq or 0) + 1
         job.retryable = False
+        job.failure_kind = None
         job.finished_at = None
         if document.current_version_id is None:
             document.status = "parsing"
@@ -918,7 +964,10 @@ async def _run(
                         # Demotion and promotion remain in the same final transaction.
                         await db.execute(
                             update(DocumentVersion)
-                            .where(DocumentVersion.document_id == document_id)
+                            .where(
+                                DocumentVersion.document_id == document_id,
+                                DocumentVersion.is_current.is_(True),
+                            )
                             .values(is_current=False)
                         )
                         await db.execute(
@@ -930,6 +979,7 @@ async def _run(
                         )
                         await db.flush()
                         target_version.is_current = True
+                        first_publication = document.current_version_id is None
                         document.current_version_id = target_version.id
                         promoted = True
                         if isinstance(db, AsyncSession):
@@ -941,6 +991,9 @@ async def _run(
                             reason="superseded",
                             actor_id=job.initiating_user_id,
                         )
+                        if first_publication and getattr(document, "supersedes_document_id", None):
+                            await on_fix_content_changed(db, document.supersedes_document_id,
+                                reason="applicability_changed", actor_id=job.initiating_user_id)
                     else:
                         target_version.is_current = (
                             target_version.id == document.current_version_id
@@ -989,7 +1042,7 @@ async def _run(
                 now = datetime.now(timezone.utc)
                 if cancelled:
                     _complete_job_cancellation(job, now)
-                    await _restore_cancelled_document(db, job)
+                    await restore_cancelled_document(db, job)
                 else:
                     document = await db.get(
                         Document, document_id, with_for_update=True, populate_existing=True
@@ -1003,6 +1056,9 @@ async def _run(
                         job.error = str(exc)[:2000]
                     permanent = isinstance(exc, PermanentIngestionError)
                     job.retryable = not permanent and _job_try(ctx) < MAX_JOB_TRIES
+                    job.failure_kind = "permanent" if permanent else (
+                        "auto_retry" if job.retryable else "exhausted"
+                    )
                     job.heartbeat_at = now
                     job.finished_at = now
                     job.progress_seq = (job.progress_seq or 0) + 1

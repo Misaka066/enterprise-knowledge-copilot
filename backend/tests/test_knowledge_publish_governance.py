@@ -342,7 +342,10 @@ class PublishDecisionTest(unittest.IsolatedAsyncioTestCase):
         # concurrent publish/promotion cannot be overridden by a stale snapshot.
         self.assertEqual("superseded", result.publish_status)
         locked_reads = [kwargs for _, kwargs in calls if kwargs.get("with_for_update")]
-        self.assertEqual(2, len(locked_reads))
+        self.assertEqual(
+            ["Document", "DocumentVersion"],
+            [name for name, kwargs in calls if kwargs.get("with_for_update")],
+        )
         self.assertTrue(all(kwargs.get("populate_existing") for kwargs in locked_reads))
         self.assertTrue(all(kwargs.get("populate_existing") for name, kwargs in calls if name == "DocumentVersion"))
 
@@ -474,7 +477,7 @@ class PublishEndpointTest(unittest.IsolatedAsyncioTestCase):
         version.publish_status = "rejected"
         document = Document(id=document_id, knowledge_base_id=uuid.uuid4(), filename="a.md")
         db = AsyncMock()
-        db.get = AsyncMock(side_effect=[version, document])
+        db.get = AsyncMock(side_effect=[version, document, document])
         permission = AsyncMock()
 
         with (

@@ -5,7 +5,7 @@ import { EvaluationSetup } from './evaluation-setup';
 
 vi.mock('@/lib/api/domains/evaluation-platform', () => ({ getBudgetDomains: vi.fn(), getVersions: vi.fn() }));
 const dataset: Dataset = { id: 'd', name: '冻结题集', kind: 'rag', knowledge_base_id: 'kb', draft_cases: [] };
-const version: DatasetVersion = { id: 'v', dataset_id: 'd', version_no: 1, kind: 'rag', cases: [{ case_id: 'c1', question: '第一题' }, { case_id: 'c2', question: '第二题' }], snapshot_id: 'snapshot', dataset_hash: 'hash' };
+const version: DatasetVersion = { id: 'v', dataset_id: 'd', version_no: 1, kind: 'rag', evaluation_config: { dataset_role: 'core' }, cases: [{ case_id: 'c1', question: '第一题' }, { case_id: 'c2', question: '第二题' }], snapshot_id: 'snapshot', dataset_hash: 'hash' };
 beforeEach(() => {
   vi.mocked(getVersions).mockResolvedValue([version]);
   vi.mocked(getBudgetDomains).mockResolvedValue([{ id: 'budget', name: '累计预算一', cap_usd: 100, acceptance_reserve_usd: 30, spent_usd: 5, reserved_usd: 0 }]);
@@ -36,6 +36,9 @@ describe('运行配置合同', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '第一题 · c1' }));
     fireEvent.change(screen.getByLabelText('任务用途'), { target: { value: 'acceptance' } });
     expect(screen.getByLabelText('运行题目范围')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '提交后台评测' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('累计预算归属'), { target: { value: 'budget' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: '生成与 Judge 评分' }));
     expect(screen.queryByRole('checkbox', { name: '第一题 · c1' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '提交后台评测' }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'acceptance', case_ids: null }));
@@ -55,8 +58,10 @@ describe('运行配置合同', () => {
     fireEvent.change(screen.getByLabelText('数据集'), { target: { value: 'd' } });
     await screen.findByRole('option', { name: /版本 1/ });
     fireEvent.change(screen.getByLabelText('冻结版本'), { target: { value: 'v' } });
+    expect(screen.getByRole('button', { name: '提交后台评测' })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('生成与 Judge 评分'));
     fireEvent.click(screen.getByRole('button', { name: '提交后台评测' }));
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ snapshot_id: 'snapshot' }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ snapshot_id: 'snapshot', run_generation: true }));
   });
   it('自动回归不提交 Task 专属字段', async () => {
     const onSubmit = await setup('rag', 'policy');

@@ -185,6 +185,7 @@ Demo 用户只能读取 bootstrap 创建的 VPN 知识库和种子工作区。�
 |---|---|---|---|
 | `GET` | `/knowledge-bases/{kb_id}/jobs` | `read` | KB 下任务列表；支持 `status`、`document_id`、`latest_per_document`、`limit`、`offset` |
 | `GET` | `/jobs/{job_id}` | 任务所属 KB `read` | 单个任务详情 |
+| `POST` | `/jobs/{job_id}/retry` | 任务所属 KB `owner` | 原任务 ID 幂等，返回后继任务。仅限自动重试耗尽或入队失败的文档任务。自动重试中、永久失败、原文件缺失或审核状态不允许时返回 409。 |
 | `POST` | `/jobs/{job_id}/cancel` | 任务所属 KB `write` / `owner` | 取消 `pending` 任务，或把 `running` 任务标为 `cancel_requested` |
 
 任务类型包括 `ingest`、`reindex`、`reparse`、`extract_graph`。状态包括 `pending`、`running`、`cancel_requested`、`cancelled`、`completed`、`failed`。响应持久化 `progress`、单调递增的 `progress_seq`、`heartbeat_at`、`attempts` 和 `retryable`；前端应按 `progress_seq` 丢弃乱序进度，不能依赖创建任务时的 ORM session。文档类任务返回 `document_version_id`，用于明确任务实际处理的候选版本。
@@ -346,6 +347,15 @@ SSE 事件均在 `data:` 中返回 JSON。每个聊天事件包含稳定的 `tur
 
 仅断开 SSE 订阅不会取消 Provider producer。用户点击停止时，客户端先调用 `POST /assistant/turns/{turn_id}/cancel`（legacy chat 为 `POST /chat/turns/{turn_id}/cancel`），收到 `cancel_requested` 后再 abort 订阅；跨 worker 取消通过 Redis 信号传递。服务端会保留已保存的用户问题，并写入零 token、零成本、无引用的 assistant 终态 `本轮生成已停止。`，其 `verification_reason` 为 `generation_cancelled`。未收到 `started` 前的失败不会创建可见 chat 消息；取消占位不可提交任何反馈；预算拒绝、生成失败等占位不可评分（HTTP `422 feedback_requires_answer_message`），但可以用 `kind=issue_report` 报告未解决问题，见「反馈」。
 
+### 引用、执行记录与费用
+
+问答结束事件和历史消息使用同一组 `citation_index`，从 1 开始。历史记录的 `order_verified=false` 表示编号无法验证。生成期间来源丢失时保留原编号、标记 `source_available=false`，答案降为 `partial`，原因是 `citation_source_changed`。
+
+仅非 Demo 平台管理员可看平台诊断。普通用户的问答及 Agent 事件、任务结果和受理单执行记录会移除调用明细、耗时和切换信息。兼容接口中保留的数字零值不能用来推算实际费用。
+
+- `GET /admin/observability/summary` 的 `issue_rate` 以完成、降级、失败的请求为分母，分母为零时返回 null。取消、拒绝、待审批和处理中分别计数。`missing_trace_count` 统计缺少记录的问答，`missing_failover_count` 还包含未采集切换数据的历史记录。
+- `GET /admin/observability/traces?status=issues` 同时筛选失败与降级。明细入口是 `GET /admin/observability/traces/{kind}/{item_id}`。总费用为问答费用加 Agent 已结算或保守扣费金额。预留金额单列，缺少账本的任务费用为 null。
+
 ## IT 服务台 Agent
 
 | 方法 | 路由 | 权限 | 说明 |
@@ -462,6 +472,10 @@ O-02：一条报告从提交到修复、回归、回告的最小闭环。受理�
 - 范围：报告时会话的知识库集合中仍为 `active` 的部分；费用记在工作区与受理人名下（`request_id` 前缀 `feedback-regression:`）。
 
 所有自由文本（报告人评论、处理备注、回告、问题与回答快照）在落库前经 `redact_text_value` 脱敏；受理人看到的引用只有定位，需要原文时按现有文档预览权限自行打开。
+
+受理单关联版本必须属于原问题范围内仍可访问的活动知识库。多库问题转为评测题时显式指定目标库，已绑定修复文档时目标必须与文档同库。重复提交到不同库返回 `409 eval_target_mismatch`。受理人可从列表或详情的 `linked_document_knowledge_base_id` 和 `linked_eval_knowledge_base_id` 获取实际归属。
+
+回归执行期间输入或资料变更后，旧请求返回 `409 regression_superseded`，不会覆盖新结果。关单时历史证据不完整、范围变化或版本失效会清除旧通过结果并返回 `409 regression_evidence_changed`。响应 `detail.stale_reason` 和受理单的 `regression_detail.stale_reason` 说明原因：证据不足、问题或范围变化、引用版本已停用、制度尚未生效、过期或已被替代。核对当前依据后重新回归。
 
 ### 体验指标口径（O-03）
 
@@ -591,6 +605,8 @@ Provider 连接池接口全部仅平台 `admin` 可用。所有响应只返回 `
 
 
 ## 数据与评测中台（2026-11-04）
+
+概览 `candidate_pending` 按所有待发布版本计数，治理待办按文档去重。`GET /data/assets?facet=publication` 返回含待发布版本的文档，`pending_versions` 列出版本号，现行版本与最新版本另列。任务的 `failure_kind` 标明失败类别，`manual_retry_allowed` 表示可申请重试，后继任务的 `retry_of_id` 指向原任务。
 
 `/data/assets`、`/data/governance`、`/data/jobs` 按工作区和既有 KB 授权聚合。`POST /data/snapshots` 固定知识版本，owner/admin 可通过 `GET /data/snapshots?knowledge_base_id=` 查看历史快照。
 

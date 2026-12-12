@@ -10,13 +10,14 @@ def candidate_identity(config):
         'tool_schema_identity', 'git_sha', 'release_image_digest', 'release_source_tree_sha256')} | {'scoring': profile})
 
 
-def acceptance_report(tasks, *, reviews=None, selections=None, development_cases=()):
+def acceptance_report(tasks, *, reviews=None, selections=None, development_cases=(), conflicts=None):
     reviews, selections = reviews or {}, selections or {}
     reasons = []
     groups = {}
     identities = set()
     online_ids = set()
     online_counts = {'rag': 0, 'agent': 0}
+    role_cases = {"core": [], "online": []}
     seen_questions = {'core': set(), 'online': set()}
     for task in tasks:
         config = task.config or {}
@@ -42,6 +43,7 @@ def acceptance_report(tasks, *, reviews=None, selections=None, development_cases
             if outcome['status'] != 'passed':
                 reasons.append(f'{group}:{outcome["status"]}')
         for case in config.get('cases', []):
+            role_cases[role].append(case)
             normalized = normalized_quote(case.get('question', ''))
             if normalized in seen_questions[role]:
                 reasons.append('duplicate_acceptance_case')
@@ -63,17 +65,17 @@ def acceptance_report(tasks, *, reviews=None, selections=None, development_cases
         reasons.append('acceptance_groups_missing')
     if len(identities) != 1:
         reasons.append('candidate_identity_mismatch')
-    if seen_questions['core'] & seen_questions['online']:
-        reasons.append('core_online_leakage')
-    from difflib import SequenceMatcher
-    development = {normalized_quote(c.get('question', '')) for c in development_cases}
-    acceptance = seen_questions['core'] | seen_questions['online']
-    if any(a == d or (min(len(a), len(d)) >= 12 and SequenceMatcher(None, a, d).ratio() >= .92)
-           for a in acceptance for d in development):
-        reasons.append('development_acceptance_leakage')
+    from app.evaluation.eligibility import overlaps
+    cross = overlaps(role_cases["online"], role_cases["core"])
+    if cross:
+        reasons.append("core_online_leakage")
+    conflicts = conflicts if conflicts is not None else overlaps(
+        role_cases["core"] + role_cases["online"], development_cases)
+    if conflicts:
+        reasons.append("development_acceptance_leakage")
     if len(online_ids) < 100 or min(online_counts.values()) < 20:
         reasons.append('online_sample_minimum_not_met')
     return {'status': 'passed' if not reasons else 'inconclusive', 'groups': groups,
-            'missing_groups': missing, 'reasons': sorted(set(reasons)),
+            'conflicts': [*conflicts, *cross], 'missing_groups': missing, 'reasons': sorted(set(reasons)),
             'independent_online_cases': len(online_ids), 'online_counts': online_counts,
             'candidate_identity': next(iter(identities)) if len(identities) == 1 else None}

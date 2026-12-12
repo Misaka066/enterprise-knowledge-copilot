@@ -71,6 +71,7 @@ const UNSUPPORTED_NOTES: Record<string, string> = {
 
 export function verificationNote(message: Pick<Message, "verification_status" | "verification_reason" | "verification_mode">): string {
   const reason = message.verification_reason ?? "";
+  if (reason === "citation_source_changed") return "生成期间部分来源发生变化，请重新提问核对依据。";
   if (reason === "no_context" && !message.verification_mode) return "这条历史回答记录为拒答，未区分检索为空与有候选但未确认答案；请核对相关文档。";
   if (message.verification_mode === "dev_rules") return `本轮使用本地规则模拟核验，不代表真实模型核验质量；${message.verification_status === "unsupported" ? "本轮未能确认回答，请核对相关文档。" : "请点开来源自行确认。"}`;
   if (message.verification_status === "supported") {

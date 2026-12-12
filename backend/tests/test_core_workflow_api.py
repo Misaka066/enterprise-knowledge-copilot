@@ -298,7 +298,7 @@ class CoreWorkflowApiTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(1, len(result))
         self.assertTrue(result[0].pending_approval)
-        self.assertEqual(0.125, result[0].model_cost)
+        self.assertEqual(0.0, result[0].model_cost)  # Non-admin task history hides billing telemetry.
         self.assertEqual("trace-list", result[0].trace_id)
         compiled = db.statements[0].compile()
         self.assertIn(user_id, compiled.params.values())

@@ -134,7 +134,7 @@ async def publish(
     try:
         return await publish_dataset(db, obj, p.snapshot_id, user=user)
     except ValueError as e:
-        raise HTTPException(409 if str(e) == "idempotency_conflict" else 422, str(e)) from e
+        raise HTTPException(409 if str(e) == "idempotency_conflict" else 422, getattr(e, "detail", str(e))) from e
 
 
 @router.get("/tasks")
@@ -170,7 +170,7 @@ async def create_task(
     try:
         return await submit_task(db, user, p, idempotency_key)
     except ValueError as e:
-        raise HTTPException(409 if str(e) == "idempotency_conflict" else 422, str(e)) from e
+        raise HTTPException(409 if str(e) == "idempotency_conflict" else 422, getattr(e, "detail", str(e))) from e
 
 
 async def get_checked(db, user, id, owner=False):
@@ -199,6 +199,8 @@ async def cancel(id: uuid.UUID, user=Depends(get_current_user), db=Depends(get_d
         obj.status = "cancel_requested"
     else:
         raise HTTPException(409, "task_not_cancellable")
+    from app.services.evaluation_experiment_service import sync_experiment
+    await sync_experiment(db, obj.experiment_id)
     await db.commit()
     await db.refresh(obj)
     return obj
@@ -248,6 +250,11 @@ async def policies(
 
 
 async def validate_policy_snapshot(db, payload, version):
+    from app.evaluation.eligibility import validate_execution
+    try:
+        validate_execution(version.kind, version.cases, payload.run_generation)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     snapshot_id = payload.snapshot_id or version.snapshot_id
     if snapshot_id is not None:
         snapshot = await db.get(KnowledgeSnapshot, snapshot_id)

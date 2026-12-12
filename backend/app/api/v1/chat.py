@@ -56,6 +56,8 @@ from app.services.feedback_case_service import cases_for_messages
 from app.services.workspace_service import require_workspace_role
 from app.services.demo_scope import resolve_demo_scope
 
+from app.services.public_diagnostics import public_payload
+
 router = APIRouter()
 chat_turn_coordinator = ChatTurnCoordinator(default_chat_turn_dependencies(RagExecutionEngine()))
 
@@ -66,43 +68,8 @@ def _sse(payload: dict) -> str:
     return f"{prefix}data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
-_ADMIN_ONLY_EXECUTION_KEYS = frozenset(
-    {
-        "latency_ms",
-        "ttft_ms",
-        "provider_ttft_ms",
-        "provider_tpot_ms",
-        "cost",
-        "invocations",
-        "failover_events",
-        "failover_count",
-        "stages",
-        "model_calls",
-        "call_limit",
-        "calls_by_purpose",
-        "corrections",
-        "token_in",
-        "token_out",
-    }
-)
-
-
 def _sanitize_sse_event(payload: dict, *, include_admin_metrics: bool) -> dict:
-    if include_admin_metrics or not isinstance(payload, dict):
-        return payload
-    cleaned = dict(payload)
-    cleaned.pop("latency_ms", None)
-    cleaned.pop("cost", None)
-    execution = cleaned.get("execution")
-    if isinstance(execution, dict):
-        filtered_exec = {
-            k: v for k, v in execution.items() if k not in _ADMIN_ONLY_EXECUTION_KEYS
-        }
-        if filtered_exec:
-            cleaned["execution"] = filtered_exec
-        else:
-            cleaned.pop("execution", None)
-    return cleaned
+    return payload if include_admin_metrics else public_payload(payload)
 
 
 async def _encode_sse(
@@ -595,6 +562,7 @@ async def _conversation_detail(
                 .where(
                     Citation.message_id.in_([message.id for message in messages]),
                 )
+                .order_by(Citation.message_id, Citation.citation_index, Citation.id)
             )
         ).all()
         # U-02 / I-07: tell the reader whether the cited version still serves
@@ -623,6 +591,8 @@ async def _conversation_detail(
             citations_by_message[citation.message_id].append(
                 CitationOut(
                     id=citation.id,
+                    citation_index=citation.citation_index,
+                    order_verified=citation.citation_index is not None,
                     chunk_id=citation.chunk_id,
                     score=citation.score,
                     rerank_score=citation.rerank_score,
@@ -682,8 +652,8 @@ async def _conversation_detail(
                 message_kind=message.message_kind or "chat",
                 agent_run_id=message.agent_run_id,
                 content=message.content,
-                token_in=message.token_in,
-                token_out=message.token_out,
+                token_in=message.token_in if include_admin_metrics else 0,
+                token_out=message.token_out if include_admin_metrics else 0,
                 cost=message.cost if include_admin_metrics else 0.0,
                 latency_ms=message.latency_ms if include_admin_metrics else 0,
                 confidence=message.confidence,

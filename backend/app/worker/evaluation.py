@@ -29,6 +29,12 @@ from app.schemas.evaluation_platform import TaskInput
 
 DISPATCH_ERROR_CODES = frozenset(
     {
+        "experiment_requires_fixed_route",
+        "scenario_generation_required",
+        "acceptance_requires_shared_budget_domain",
+        "acceptance_requires_complete_dataset",
+        "acceptance_requires_full_labeled_dataset",
+        "development_acceptance_leakage",
         "event_snapshot_unavailable",
         "agent_suite_changed",
         "event_configuration_superseded",
@@ -132,11 +138,13 @@ async def guard():
 
 
 async def run_evaluation(ctx, task_id):
+    from app.services.evaluation_experiment_service import sync_experiment
     tid = uuid.UUID(task_id)
     async with SessionLocal() as db:
         t = await db.get(EvaluationTask, tid, with_for_update=True)
         if not t or t.status != "queued":
             return
+        experiment_id = t.experiment_id
         t.status = "running"
         t.execution_token += 1
         t.started_at = now()
@@ -178,6 +186,10 @@ async def run_evaluation(ctx, task_id):
             t = await db.get(EvaluationTask, tid)
             u = await db.get(User, t.requested_by_id)
             kb = await db.get(KnowledgeBase, t.knowledge_base_id)
+            from app.evaluation.eligibility import validate_frozen_task, require_isolation
+            validate_frozen_task(t)
+            if t.config.get("purpose") == "acceptance":
+                await require_isolation(db, kb.id, t.config["cases"])
             runtime = await runtime_for(db, kb, u)
             if t.experiment_id:
                 from app.models.evaluation_platform import EvaluationExperiment
@@ -422,6 +434,9 @@ async def run_evaluation(ctx, task_id):
                               else "input_unavailable" if str(exc) == "input_unavailable"
                               else "failed")
                 row.error = dispatch_error_code(exc)
+                from app.evaluation.eligibility import AcceptanceConflict
+                if isinstance(exc, AcceptanceConflict):
+                    row.summary = {**row.summary, "conflicts": exc.detail["conflicts"]}
                 row.finished_at = now()
                 from app.evaluation.quality import aggregate_quality
                 partial = getattr(exc, "eval_partial_details", None) or getattr(exc, "details", None) or []
@@ -437,6 +452,10 @@ async def run_evaluation(ctx, task_id):
         if attribution:
             reset_cost_attribution(attribution)
         active_task.reset(active)
+        if experiment_id:
+            async with SessionLocal() as db:
+                await sync_experiment(db, experiment_id)
+                await db.commit()
 
 
 async def startup(ctx):
@@ -570,6 +589,9 @@ async def dispatch(ctx):
                 from app.evaluation.agent_contracts import cleanup_agent_fixtures
 
                 await cleanup_agent_fixtures(db, t.id)
+        from app.services.evaluation_experiment_service import sync_experiment
+        for experiment_id in sorted({t.experiment_id for t in stale if t.experiment_id}):
+            await sync_experiment(db, experiment_id)
         await db.commit()
         queued = list(
             await db.scalars(
