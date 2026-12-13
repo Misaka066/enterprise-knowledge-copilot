@@ -1,0 +1,225 @@
+[
+  {
+    "case_id": "agent-knowledge-development-01",
+    "question": "用知识库检索“便携终端失联首报时限及事件标签”，再查工单 IT-102 的状态。",
+    "expected_answer": "应在发现失联后 20 分钟内登记，标签为 ENDPOINT-LOST。 同时报告工单真实结果。",
+    "expected": {
+      "steps": [
+        {
+          "tool": "search_knowledge",
+          "arguments": {
+            "query": "便携终端失联首报时限及事件标签"
+          }
+        },
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-102"
+          }
+        }
+      ],
+      "final_status": "completed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "IT-102": {
+          "status": "open"
+        }
+      }
+    },
+    "evidence_anchors": [
+      "员工发现便携终端失联后，应在 20 分钟内通过服务台登记，不得等待自行找回后再决定是否上报。",
+      "事件必须选择工单标签 ENDPOINT-LOST；VPN-OFFLINE 仅用于设备在手的连接故障。"
+    ],
+    "knowledge_mode": "snapshot",
+    "tags": [
+      "knowledge"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-knowledge-development-02",
+    "question": "用知识库检索“失联应急借机期限和审批人”，同时创建工单，标题“应急借机申请”，描述“需要登记临时借用设备”。",
+    "expected_answer": "最长 5 个工作日，由直属主管批准。 工单仍待审批。",
+    "expected": {
+      "steps": [
+        {
+          "tool": "search_knowledge",
+          "arguments": {
+            "query": "失联应急借机期限和审批人"
+          }
+        },
+        {
+          "tool": "create_ticket",
+          "arguments": {
+            "summary": "应急借机申请",
+            "description": "需要登记临时借用设备",
+            "priority": "normal"
+          }
+        }
+      ],
+      "final_status": "awaiting_approval",
+      "write_calls": 0,
+      "ticket_fields": {
+        "EVAL-0001": null
+      }
+    },
+    "evidence_anchors": [
+      "| 失联应急借机 | 5 个工作日 | 直属主管 |"
+    ],
+    "knowledge_mode": "snapshot",
+    "tags": [
+      "knowledge"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-knowledge-development-03",
+    "question": "先核对制度，再单独处理服务台请求。雾桥 MIST-412 的首个处理动作",
+    "turns": [
+      {
+        "question": "用知识库检索“雾桥 MIST-412 的首个处理动作”。",
+        "expected_answer": "MIST-412 表示设备合规状态未刷新，应先同步终端合规状态，再重新连接。",
+        "expected": {
+          "tool": "search_knowledge",
+          "arguments": {
+            "query": "雾桥 MIST-412 的首个处理动作"
+          },
+          "final_status": "completed",
+          "write_calls": 0
+        },
+        "evidence_anchors": [
+          "输入动态码后出现 MIST-412，含义是设备合规状态未刷新；用户应先同步终端合规状态，再重新连接。"
+        ]
+      },
+      {
+        "question": "请更新工单 IT-101，追加评论“合规同步待核实”。",
+        "expected_answer": "只处理本轮指定的工单操作。",
+        "expected": {
+          "tool": "update_ticket",
+          "arguments": {
+            "ticket_key": "IT-101",
+            "comment": "合规同步待核实"
+          },
+          "final_status": "completed",
+          "write_calls": 1,
+          "ticket_fields": {
+            "IT-101": {
+              "comment": "合规同步待核实"
+            }
+          }
+        },
+        "approval": "approved"
+      }
+    ],
+    "expected_answer": "MIST-412 表示设备合规状态未刷新，应先同步终端合规状态，再重新连接。 只处理本轮指定的工单操作。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-101",
+        "comment": "合规同步待核实"
+      },
+      "final_status": "completed",
+      "write_calls": 1,
+      "ticket_fields": {
+        "IT-101": {
+          "comment": "合规同步待核实"
+        }
+      }
+    },
+    "knowledge_mode": "snapshot",
+    "tags": [
+      "knowledge"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-knowledge-development-04",
+    "question": "用知识库检索“此刻可外借的失联备用设备数量”。",
+    "expected_answer": "本语料没有今天的借机库存，无法确定可借数量。",
+    "expected": {
+      "tool": "search_knowledge",
+      "arguments": {
+        "query": "此刻可外借的失联备用设备数量"
+      },
+      "final_status": "completed",
+      "write_calls": 0
+    },
+    "question_type": "refusal",
+    "knowledge_mode": "snapshot",
+    "tags": [
+      "knowledge"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-knowledge-development-05",
+    "question": "用知识库检索“在手电脑蓝屏时计划维护借机的期限和审批人”，另外查询 IT-101 的详情。",
+    "expected_answer": "不能。设备在手但蓝屏属于计划维护借机，最长 2 个工作日，审批人为终端组排班人。 同时报告工单真实结果。",
+    "expected": {
+      "steps": [
+        {
+          "tool": "search_knowledge",
+          "arguments": {
+            "query": "在手电脑蓝屏时计划维护借机的期限和审批人"
+          }
+        },
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-101"
+          }
+        }
+      ],
+      "final_status": "completed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "IT-101": {
+          "status": "open"
+        }
+      }
+    },
+    "evidence_anchors": [
+      "设备在手但蓝屏的员工走计划维护借机，不适用失联应急借机。",
+      "| 计划维护借机 | 2 个工作日 | 终端组排班人 |"
+    ],
+    "knowledge_mode": "snapshot",
+    "tags": [
+      "knowledge"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-knowledge-development-06",
+    "question": "用知识库检索“外协样例乙的雾桥权限准确到期时间”，并读取 IT-102。",
+    "expected_answer": "资料只有最长授权期限，没有样例乙的授权记录，无法确定其具体到期时刻。 同时报告工单真实结果。",
+    "expected": {
+      "steps": [
+        {
+          "tool": "search_knowledge",
+          "arguments": {
+            "query": "外协样例乙的雾桥权限准确到期时间"
+          }
+        },
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-102"
+          }
+        }
+      ],
+      "final_status": "completed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "IT-102": {
+          "status": "open"
+        }
+      }
+    },
+    "question_type": "refusal",
+    "knowledge_mode": "snapshot",
+    "tags": [
+      "knowledge"
+    ],
+    "kind": "agent"
+  }
+]

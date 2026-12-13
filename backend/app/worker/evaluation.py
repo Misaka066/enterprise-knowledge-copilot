@@ -111,6 +111,61 @@ def now():
     return datetime.now(timezone.utc)
 
 
+async def _validated_snapshot(db, task, runtime):
+    from app.services.data_platform_service import validate_snapshot
+
+    snapshot = await db.get(KnowledgeSnapshot, task.snapshot_id) if task.snapshot_id else None
+    if snapshot is None or snapshot.knowledge_base_id != task.knowledge_base_id:
+        raise RuntimeError("input_unavailable")
+    return snapshot, tuple(await validate_snapshot(db, snapshot, runtime))
+
+
+async def _agent_scopes(db, task, user, cases, runtime):
+    from app.deps import require_kb_ai_consume, require_kb_permission
+    from app.evaluation.agent_contracts import fixture_ids
+    from app.evaluation.agent_scenarios import agent_case_fixture_id, agent_case_uses_snapshot
+    from app.services.agent_run_service import EvaluationKnowledgeScope
+
+    frozen = [case["case_id"] for case in cases if agent_case_uses_snapshot(case)]
+    if not frozen:
+        return {}
+    await require_kb_permission(task.knowledge_base_id, user, db, levels=("owner",))
+    await require_kb_ai_consume(task.knowledge_base_id, user, db)
+    snapshot, versions = await _validated_snapshot(db, task, runtime)
+    return {
+        key: EvaluationKnowledgeScope(
+            task_id=task.id, fixture_kb_id=fixture_ids(agent_case_fixture_id(task.id, key))[2],
+            source_kb_id=task.knowledge_base_id, snapshot_id=snapshot.id, version_ids=versions,
+            business_date=snapshot.business_date,
+        ) for key in frozen
+    }
+
+
+async def _cleanup_interrupted_agent(db, task):
+    from app.evaluation.agent_contracts import cleanup_agent_fixtures, fixture_ids
+    from app.evaluation.agent_scenarios import agent_case_fixture_id
+    from app.models.workspace import Workspace
+
+    if task.kind not in {"agent_contract", "agent", "mixed"}:
+        return
+    ids = [task.id] if task.kind == "agent_contract" else [
+        agent_case_fixture_id(task.id, case["case_id"]) for case in task.config.get("cases", [])
+        if case.get("kind", task.kind) == "agent"
+    ]
+    source = await db.get(KnowledgeBase, task.knowledge_base_id)
+    for fixture in ids:
+        actor_id, workspace_id, kb_id = fixture_ids(fixture)
+        workspace = await db.get(Workspace, workspace_id)
+        if workspace is None:
+            continue
+        kb = await db.get(KnowledgeBase, kb_id)
+        if (workspace.workspace_type != "evaluation" or workspace.owner_id != actor_id
+                or kb_id == task.knowledge_base_id or (source and source.workspace_id == workspace_id)
+                or (kb and kb.workspace_id != workspace_id)):
+            raise RuntimeError("invalid_evaluation_fixture")
+        await cleanup_agent_fixtures(db, fixture)
+
+
 async def guard():
     active = active_task.get()
     if active is None:
@@ -122,13 +177,10 @@ async def guard():
         u = await db.get(User, t.requested_by_id)
         if not u or not u.is_active or u.is_demo or getattr(u, "is_evaluation_fixture", False):
             raise RuntimeError("evaluation_actor_inactive")
-        if t.kind == "rag" or any(c.get("kind") == "rag" for c in t.config.get("cases", [])):
-            from app.services.data_platform_service import validate_snapshot
+        from app.services.evaluation_platform_service import dataset_requires_snapshot
 
-            snap = await db.get(KnowledgeSnapshot, t.snapshot_id) if t.snapshot_id else None
-            if not snap:
-                raise RuntimeError("input_unavailable")
-            await validate_snapshot(db, snap, t.config.get("runtime"))
+        if dataset_requires_snapshot(t.kind, t.config.get("cases", [])):
+            await _validated_snapshot(db, t, t.config.get("runtime"))
         from app.deps import require_kb_permission, require_kb_ai_consume
 
         await require_kb_permission(t.knowledge_base_id, u, db, levels=("owner",))
@@ -225,13 +277,11 @@ async def run_evaluation(ctx, task_id):
                 from app.evaluation.replay import run_module_replay
                 from app.services.evaluation_operations_service import validate_source_cases
                 from app.retrieval.snapshot_scope import use_snapshot_versions
-                from app.services.data_platform_service import validate_snapshot
                 source = await db.get(EvaluationTask, uuid.UUID(t.config["source_task_id"]))
                 if not source or sha256(source.results) != experiment.definition["source_results_hash"]:
                     raise RuntimeError("replay_source_changed")
                 await validate_source_cases(db, u, source.config.get("cases", []), kb.id)
-                snap = await db.get(KnowledgeSnapshot, t.snapshot_id) if t.snapshot_id else None
-                ids = await validate_snapshot(db, snap, runtime) if snap else []
+                ids = (await _validated_snapshot(db, t, runtime))[1] if t.snapshot_id else []
                 # Recall opens independent read sessions and cannot inherit
                 # the source/snapshot validation transaction.
                 await db.commit()
@@ -246,33 +296,35 @@ async def run_evaluation(ctx, task_id):
                 runid = None
             elif t.kind == "agent":
                 from app.evaluation.agent_scenarios import run_agent_scenarios
+                scopes = await _agent_scopes(db, t, u, t.config["cases"], runtime)
                 summary = await run_agent_scenarios(db, task_id=tid, cases=t.config["cases"],
+                    knowledge_scopes=scopes,
                     runtime_settings=runtime, quality_config=t.config.get("evaluation_config", {}),
                     on_case_completed=checkpoint)
                 runid = None
             elif t.kind == "mixed":
-                from app.evaluation.agent_scenarios import run_agent_scenarios
+                from app.evaluation.agent_scenarios import aggregate_scenario_quality, run_agent_scenarios
                 from app.evaluation.rag_scenarios import run_rag_scenarios
-                from app.evaluation.quality import aggregate_quality
-                from app.services.data_platform_service import validate_snapshot
                 from app.retrieval.snapshot_scope import use_snapshot_versions
                 from app.retrieval.applicability import use_business_date
                 chunks = []
-                rag_cases = [c for c in t.config["cases"] if c["kind"] == "rag"]
-                agent_cases = [c for c in t.config["cases"] if c["kind"] == "agent"]
+                config = t.config
+                rag_cases = [c for c in config["cases"] if c["kind"] == "rag"]
+                agent_cases = [c for c in config["cases"] if c["kind"] == "agent"]
                 if rag_cases:
-                    snap = await db.get(KnowledgeSnapshot, t.snapshot_id)
-                    ids = await validate_snapshot(db, snap, runtime)
+                    snap, ids = await _validated_snapshot(db, t, runtime)
                     with use_snapshot_versions(ids), use_business_date(snap.business_date):
                         chunks.append(await run_rag_scenarios(db, cases=rag_cases, kb_id=kb.id,
-                            runtime_settings=runtime, quality_config=t.config.get("evaluation_config", {}),
+                            runtime_settings=runtime, quality_config=config.get("evaluation_config", {}),
                             on_case_completed=checkpoint))
                 if agent_cases:
+                    scopes = await _agent_scopes(db, t, u, agent_cases, runtime)
                     chunks.append(await run_agent_scenarios(db, task_id=tid, cases=agent_cases,
-                        runtime_settings=runtime, quality_config=t.config.get("evaluation_config", {}),
+                        knowledge_scopes=scopes,
+                        runtime_settings=runtime, quality_config=config.get("evaluation_config", {}),
                         on_case_completed=checkpoint))
                 results = [r for chunk in chunks for r in chunk["cases"]]
-                quality = aggregate_quality(t.config["cases"], results, config=t.config.get("evaluation_config"),
+                quality = aggregate_scenario_quality(config["cases"], results, config=config.get("evaluation_config"),
                     independent=all(chunk["quality"].get("independent_judge") for chunk in chunks))
                 summary = {"cases": results, "quality": quality, "scope": "end_to_end",
                            "gate": {"status": quality["status"], "passed": quality["status"] == "passed"}}
@@ -585,14 +637,13 @@ async def dispatch(ctx):
             t.status = "interrupted"
             t.execution_token += 1
             t.finished_at = now()
-            if t.kind == "agent_contract":
-                from app.evaluation.agent_contracts import cleanup_agent_fixtures
-
-                await cleanup_agent_fixtures(db, t.id)
         from app.services.evaluation_experiment_service import sync_experiment
         for experiment_id in sorted({t.experiment_id for t in stale if t.experiment_id}):
             await sync_experiment(db, experiment_id)
+        # Invalidate every execution token before per-fixture cleanup commits.
         await db.commit()
+        for t in stale:
+            await _cleanup_interrupted_agent(db, t)
         queued = list(
             await db.scalars(
                 select(EvaluationTask).where(EvaluationTask.status == "queued").limit(100)

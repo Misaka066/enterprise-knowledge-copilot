@@ -145,6 +145,16 @@ async def create_experiment(db, user, payload):
         snapshot_id=payload.snapshot_id or version.snapshot_id,
         budget_domain_id=domain.id, definition=definition)
     base = await runtime_for(db, kb, user)
+    from app.services.evaluation_platform_service import dataset_requires_snapshot
+    needs_snapshot = dataset_requires_snapshot(version.kind, version.cases)
+    if needs_snapshot or experiment.snapshot_id is not None:
+        from app.models.evaluation_platform import KnowledgeSnapshot
+        from app.services.data_platform_service import validate_snapshot
+        snap = await db.get(KnowledgeSnapshot, experiment.snapshot_id) if experiment.snapshot_id else None
+        if not snap or snap.knowledge_base_id != kb.id:
+            raise ValueError("snapshot_required" if needs_snapshot else "snapshot_scope_mismatch")
+        if needs_snapshot:
+            await validate_snapshot(db, snap, base)
     if payload.purpose != "acceptance" and (base.get("llm_fallback") or base.get("llm_fallbacks") or base.get("rerank_fallbacks")):
         definition["failover_stripped"] = True
     await validate_replay_source(db, experiment, source, version.cases, base)

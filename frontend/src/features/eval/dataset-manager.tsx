@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import type { KnowledgeSnapshot } from '@/lib/api/domains/data-platform';
 import { exportDatasetVersion, getVersions, publishDataset, saveDataset, type Dataset, type DatasetVersion, type EvaluationConfig } from '@/lib/api/domains/evaluation-platform';
 import { DatasetCaseEditor, parseCases } from './dataset-case-editor';
+import { datasetRequiresSnapshot, draftContainsDerivedSamples } from './dataset-contract';
 import { ScoringConfigEditor, ScoringConfigSummary, scoringDraft, parseScoringConfig, scoringError, type ScoringDraft } from './scoring-config';
 
 type Draft = { id: string; name: string; kind: Dataset['kind']; value: string; scoring: ScoringDraft; saved: string };
@@ -28,7 +29,16 @@ export function DatasetManager({ token, kbId, datasets, snapshots, canManage, re
     if (!canManage) return blank;
     try {
       const stored = sessionStorage.getItem(storageKey); if (!stored) return blank;
-      const saved = JSON.parse(stored), restored = { ...blank, ...saved };
+      const saved = JSON.parse(stored);
+      // Never hydrate derived online sample prose from browser storage without fresh server source re-validation.
+      try {
+        const parsedStored = parseCases(String(saved.value ?? '[]'));
+        if (draftContainsDerivedSamples(parsedStored)) {
+          sessionStorage.removeItem(storageKey);
+          return blank;
+        }
+      } catch { /* Malformed synthetic JSON remains editable. */ }
+      const restored = { ...blank, ...saved };
       if (!saved.scoring) {
         const oldFingerprint = JSON.parse(saved.saved);
         if (Array.isArray(oldFingerprint) && oldFingerprint.length === 3) restored.saved = JSON.stringify([...oldFingerprint, restored.scoring]);
@@ -40,9 +50,18 @@ export function DatasetManager({ token, kbId, datasets, snapshots, canManage, re
   const [snapshot, setSnapshot] = useState(''), [versions, setVersions] = useState<DatasetVersion[]>([]), [versionsLoading, setVersionsLoading] = useState(false);
   const dirty = fingerprint(draft) !== draft.saved;
   const configError = scoringError(draft.scoring);
-  const needsSnapshot = draft.kind === 'rag' || draft.kind === 'mixed';
+  let parsedCasesForContract: Record<string, unknown>[] | null = null;
+  try { parsedCasesForContract = parseCases(draft.value); } catch { /* Historical malformed drafts remain inspectable without crashing. */ }
+  const hasDerivedSamples = Boolean(parsedCasesForContract && draftContainsDerivedSamples(parsedCasesForContract));
+  const needsSnapshot = draft.kind === 'rag' || draft.kind === 'mixed' || datasetRequiresSnapshot(draft.kind, parsedCasesForContract ?? undefined);
   useUnsavedChangesOwner(`eval-draft:${kbId}`, canManage && (dirty || pending));
-  useEffect(() => { if (!canManage) return; try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); } catch { /* Browser storage is optional. */ } }, [canManage, draft, storageKey]);
+  useEffect(() => {
+    if (!canManage) return;
+    try {
+      if (hasDerivedSamples) sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, JSON.stringify(draft));
+    } catch { /* Browser storage is optional. */ }
+  }, [canManage, draft, hasDerivedSamples, storageKey]);
   useEffect(() => {
     if (!dirty && !pending) return;
     const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -75,8 +94,7 @@ export function DatasetManager({ token, kbId, datasets, snapshots, canManage, re
     sessionStorage.removeItem(`${storageKey}:question:${draft.id || 'new'}`);
     setDraft({ ...next, saved: fingerprint(next) }); setMessage('草稿已保存，可发布不可变版本。'); await refresh();
   }
-  let readonlyCount: number | null = null;
-  try { readonlyCount = parseCases(draft.value).length; } catch { /* Historical malformed drafts remain inspectable without crashing. */ }
+  const readonlyCount = parsedCasesForContract ? parsedCasesForContract.length : null;
   return <fieldset disabled={busy} className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
     <Card><CardHeader><CardTitle>{canManage ? '数据集草稿' : '数据集浏览'}</CardTitle><p className="text-sm text-slate-600">{canManage ? '标注问题和证据，保存后发布为稳定的评测输入。' : '查看已保存题集与发布版本。'}</p></CardHeader><CardContent className="space-y-4">
       {error && <Alert variant="error">{error}</Alert>}{message && <Alert variant="success">{message}</Alert>}

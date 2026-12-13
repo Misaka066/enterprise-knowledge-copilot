@@ -8,6 +8,7 @@ import { Input, Select } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/toggle';
 import type { KnowledgeSnapshot } from '@/lib/api/domains/data-platform';
 import { getBudgetDomains, getVersions, type BudgetDomain, type Dataset, type DatasetVersion, type EvaluationTask, type TaskInput } from '@/lib/api/domains/evaluation-platform';
+import { datasetRequiresSnapshot } from './dataset-contract';
 import { ScoringConfigSummary } from './scoring-config';
 import { formatTaskLabel } from './task-results';
 
@@ -24,6 +25,9 @@ export function EvaluationSetup({ token, kbId, datasets, snapshots, tasks, mode,
   const kind = datasets.find(row => row.id === dataset)?.kind;
   const isAgent = kind === 'agent' || kind === 'agent_contract';
   const selectedVersion = versions.find(row => row.id === version);
+  const requiresSnapshot = selectedVersion
+    ? datasetRequiresSnapshot(selectedVersion.kind, selectedVersion.cases)
+    : !isAgent;
   const selectableCases = selectedVersion?.cases.filter(row => typeof row.case_id === 'string' && row.case_id.trim()) ?? [];
   useEffect(() => {
     if (mode !== 'run' || !active || !kbId) return;
@@ -44,7 +48,7 @@ export function EvaluationSetup({ token, kbId, datasets, snapshots, tasks, mode,
     return () => controller.abort();
   }, [dataset, token, initialSnapshotId]);
   const budgetValid = budget.trim() !== '' && Number.isFinite(Number(budget)) && Number(budget) > 0 && Number(budget) <= 100;
-  const hasSnapshot = isAgent || Boolean(snapshot || selectedVersion?.snapshot_id);
+  const hasSnapshot = !requiresSnapshot || Boolean(snapshot || selectedVersion?.snapshot_id);
   const missingReasons: string[] = [];
   if (!dataset) missingReasons.push('选择数据集');
   else if (!selectedVersion) missingReasons.push('选择已发布版本');
@@ -69,7 +73,7 @@ export function EvaluationSetup({ token, kbId, datasets, snapshots, tasks, mode,
       <Select label="数据集" value={dataset} onChange={e => { setDataset(e.target.value); setVersion(''); if (!initialSnapshotId) setSnapshot(''); setCaseIds([]); setScope('all'); }}><option value="">选择已保存数据集</option>{datasets.map(d => <option key={d.id} value={d.id}>{d.name} · {d.kind === 'mixed' ? 'RAG + Agent' : d.kind === 'rag' ? '知识问答' : d.kind === 'agent' ? 'Agent 业务场景' : 'Agent 内置合同'}</option>)}</Select>
       <Select label="冻结版本" value={version} disabled={loading || !dataset} onChange={e => { setVersion(e.target.value); if (!initialSnapshotId) setSnapshot(''); setCaseIds([]); setScope('all'); }}><option value="">{loading ? '正在加载版本…' : dataset && !versions.length ? '尚无发布版本，请先发布' : '选择已发布版本'}</option>{versions.map(v => <option key={v.id} value={v.id}>版本 {v.version_no} · {v.kind === 'agent_contract' ? '内置合同套件' : `${v.cases.length} 题`}</option>)}</Select>
       <Input label="单次预算（USD）" type="number" min="0.0001" max="100" step="0.01" value={budget} onChange={e => setBudget(e.target.value)} helperText="调用前校验已结算费用与未决预留。"/>
-      {!isAgent && <Select label="知识快照覆盖（可选）" value={snapshot} onChange={e => setSnapshot(e.target.value)}><option value="">使用版本默认快照</option>{snapshots.map(s => <option key={s.id} value={s.id}>{s.name} · {s.business_date}</option>)}</Select>}
+      {requiresSnapshot && <Select label="知识快照覆盖（可选）" value={snapshot} onChange={e => setSnapshot(e.target.value)}><option value="">使用版本默认快照</option>{snapshots.map(s => <option key={s.id} value={s.id}>{s.name} · {s.business_date}</option>)}</Select>}
       <Select label="对照运行（可选）" value={baseline} onChange={e => setBaseline(e.target.value)}><option value="">无相对对照</option>{tasks.filter(t => t.eval_run_id).map(t => <option key={t.id} value={t.eval_run_id!}>{formatTaskLabel(t)}</option>)}</Select>
       {!isAgent && <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700"><Checkbox checked={generation} onChange={e => setGeneration(e.target.checked)}/>生成与 Judge 评分</label>}
       {mode === 'run' && <><div className="space-y-1"><Select label="累计预算归属" value={domain} disabled={domainsLoading} onChange={e => setDomain(e.target.value)}><option value="">仅使用单次预算</option>{domains.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select><Button variant="ghost" size="sm" disabled={domainsLoading} onClick={() => setReloadDomains(value => value + 1)}>刷新累计预算</Button></div><Select label="任务用途" value={purpose} onChange={e => { setPurpose(e.target.value as typeof purpose); setScope('all'); setCaseIds([]); }}><option value="development">开发调优</option><option value="acceptance">最终验收</option></Select></>}
@@ -84,7 +88,7 @@ export function EvaluationSetup({ token, kbId, datasets, snapshots, tasks, mode,
     </div>}
     {isAgent ? <Alert>{kind === 'agent' ? '执行已标注的 Agent 业务场景，核对工具参数、审批与业务终态。' : '执行仓库内置工具选择、审批安全与权限合同。'}工单操作使用独立沙箱。</Alert> : <p className="text-xs leading-relaxed text-slate-500">执行完成与质量通过分别判定。历史对照用于分析，正式基线仍需独立审核和提升。</p>}
     <div className="flex flex-wrap items-center gap-3">
-      <Button disabled={!valid} onClick={() => void onSubmit({ dataset_version_id: version, snapshot_id: isAgent ? null : snapshot || selectedVersion?.snapshot_id || null, max_cost_usd: Number(budget), run_generation: isAgent || generation, baseline_run_id: baseline || null, ...(mode === 'run' ? { budget_domain_id: domain || null, purpose, case_ids: scope === 'selected' ? caseIds : null } : {}) })}>{mode === 'run' ? '提交后台评测' : '保存关闭的回归规则'}</Button>
+      <Button disabled={!valid} onClick={() => void onSubmit({ dataset_version_id: version, snapshot_id: !requiresSnapshot ? null : snapshot || selectedVersion?.snapshot_id || null, max_cost_usd: Number(budget), run_generation: isAgent || generation, baseline_run_id: baseline || null, ...(mode === 'run' ? { budget_domain_id: domain || null, purpose, case_ids: scope === 'selected' ? caseIds : null } : {}) })}>{mode === 'run' ? '提交后台评测' : '保存关闭的回归规则'}</Button>
       {!valid && missingReasons.length > 0 ? <span className="text-xs text-slate-500">提交前还需：{missingReasons.join('、')}</span> : null}
     </div>
     </fieldset>

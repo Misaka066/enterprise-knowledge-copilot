@@ -60,4 +60,21 @@ describe('数据集配置集成', () => {
     fireEvent.click(screen.getByRole('button', { name: '发布版本' }));
     await waitFor(() => expect(publishDataset).toHaveBeenCalledWith('test', 'dataset', null));
   });
+  it('含 knowledge_mode=snapshot 的 Agent 题集要求绑定快照，且含派生线上样本时不落浏览器缓存', async () => {
+    mount(); fill('数据集名称', 'Agent知识联动与回流'); fill('执行类型', 'agent');
+    fireEvent.click(screen.getByText('导入与高级 JSON 编辑'));
+    const derivedSnapshotCases = [{
+      case_id: 'sample:123',
+      source_sample_id: '00000000-0000-0000-0000-000000000123',
+      knowledge_mode: 'snapshot',
+      question: '脱敏用户问题',
+      expected_answer: '参考答复',
+      evidence_anchors: [{ document_id: '00000000-0000-0000-0000-000000000001', quote: '原文锚点' }],
+      expected: { tool: 'get_ticket', arguments: { ticket_key: 'IT-101' }, final_status: 'completed', write_calls: 0, ticket_fields: { 'IT-101': { status: 'open' } } },
+    }];
+    fill('题目与标注（JSON 数组）', JSON.stringify(derivedSnapshotCases));
+    expect(screen.getByLabelText('默认知识快照')).toBeVisible();
+    expect(screen.getByRole('button', { name: '发布版本' })).toBeDisabled();
+    expect(sessionStorage.getItem('eval-draft:kb')).toBeNull();
+  });
 });

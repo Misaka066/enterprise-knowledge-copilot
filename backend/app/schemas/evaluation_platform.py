@@ -34,6 +34,20 @@ class DatasetInput(BaseModel):
                     raise ValueError("expected_chunk_ids: strings required")
                 if "evidence_anchors" in case:
                     case["evidence_anchors"] = normalize_anchors(case["evidence_anchors"])
+                if case.get("knowledge_mode") is not None and case["knowledge_mode"] not in {"empty_fixture", "snapshot"}:
+                    raise ValueError("invalid_knowledge_mode")
+                if "tool_faults" in case and case["tool_faults"] is not None:
+                    if not isinstance(case["tool_faults"], list) or any(not isinstance(f, dict) for f in case["tool_faults"]):
+                        raise ValueError("tool_faults: object list required")
+                for turn in case.get("turns") or []:
+                    if isinstance(turn, dict):
+                        if "evidence_anchors" in turn:
+                            turn["evidence_anchors"] = normalize_anchors(turn["evidence_anchors"])
+                        if turn.get("knowledge_mode") is not None and turn["knowledge_mode"] not in {"empty_fixture", "snapshot"}:
+                            raise ValueError("invalid_knowledge_mode")
+                        if "tool_faults" in turn and turn["tool_faults"] is not None:
+                            if not isinstance(turn["tool_faults"], list) or any(not isinstance(f, dict) for f in turn["tool_faults"]):
+                                raise ValueError("tool_faults: object list required")
                 for rubric_key in ("rubric", "scoring_rubric"):
                     if case.get(rubric_key) is None:
                         continue

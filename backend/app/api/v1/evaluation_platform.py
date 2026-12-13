@@ -18,7 +18,7 @@ from app.models.evaluation_platform import (
 from app.models.eval import EvalQuestion
 from app.models.user import User
 from app.schemas.evaluation_platform import CIImportInput, DatasetInput, PublishInput, TaskInput, PolicyInput
-from app.services.evaluation_platform_service import publish_dataset, submit_task
+from app.services.evaluation_platform_service import dataset_requires_snapshot, publish_dataset, submit_task
 from app.services.evaluation_operations_service import validate_source_cases
 
 router = APIRouter(prefix="/eval")
@@ -256,6 +256,8 @@ async def validate_policy_snapshot(db, payload, version):
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     snapshot_id = payload.snapshot_id or version.snapshot_id
+    if dataset_requires_snapshot(version.kind, version.cases) and snapshot_id is None:
+        raise HTTPException(422, "snapshot_required")
     if snapshot_id is not None:
         snapshot = await db.get(KnowledgeSnapshot, snapshot_id)
         if snapshot is None or snapshot.knowledge_base_id != payload.knowledge_base_id:
@@ -318,7 +320,17 @@ async def export_dataset(id: uuid.UUID, user=Depends(get_current_user), db=Depen
     if not obj:
         raise HTTPException(404)
     await check(db, user, obj.knowledge_base_id, True)
-    return {"name": obj.name, "kind": obj.kind, "draft_cases": obj.draft_cases}
+    try:
+        await validate_source_cases(db, user, obj.draft_cases, obj.knowledge_base_id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {
+        "name": obj.name,
+        "kind": obj.kind,
+        "evaluation_config": obj.evaluation_config,
+        "requires_snapshot": dataset_requires_snapshot(obj.kind, obj.draft_cases),
+        "draft_cases": obj.draft_cases,
+    }
 
 
 def markdown_report(task):
@@ -499,5 +511,17 @@ async def export_dataset_version(id: uuid.UUID, version_id: uuid.UUID, user=Depe
     version = await db.get(EvalDatasetVersion, version_id)
     if not version or version.dataset_id != dataset.id:
         raise HTTPException(404)
-    return {'name': dataset.name, 'kind': version.kind, 'version_no': version.version_no,
-            'dataset_hash': version.dataset_hash, 'snapshot_id': version.snapshot_id, 'cases': version.cases}
+    try:
+        await validate_source_cases(db, user, version.cases, dataset.knowledge_base_id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {
+        'name': dataset.name,
+        'kind': version.kind,
+        'version_no': version.version_no,
+        'dataset_hash': version.dataset_hash,
+        'snapshot_id': version.snapshot_id,
+        'evaluation_config': version.evaluation_config,
+        'requires_snapshot': dataset_requires_snapshot(version.kind, version.cases),
+        'cases': version.cases,
+    }

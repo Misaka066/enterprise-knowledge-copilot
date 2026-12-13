@@ -143,6 +143,50 @@ def validate_execution_identity(task, runtime):
         raise RuntimeError("configuration_changed")
 
 
+def case_requires_snapshot(case: dict, default_kind: str = "rag") -> bool:
+    if not isinstance(case, dict):
+        return False
+    kind = case.get("kind", default_kind)
+    if kind == "rag":
+        return True
+    if kind == "agent":
+        if case.get("knowledge_mode") == "snapshot":
+            return True
+        return any(
+            isinstance(turn, dict) and turn.get("knowledge_mode") == "snapshot"
+            for turn in (case.get("turns") or [])
+        )
+    return False
+
+
+def dataset_requires_snapshot(kind: str, cases: list | None) -> bool:
+    if kind == "rag":
+        return True
+    return any(case_requires_snapshot(c, kind) for c in (cases or []))
+
+
+def _bind_string_anchors(anchors: list | None, expected_doc_id: str | None, chunks: list) -> list:
+    from app.evaluation.anchors import normalize_anchors
+    from app.evaluation.resume_dataset import normalized_quote
+
+    bound = []
+    for anchor in anchors or []:
+        if isinstance(anchor, dict):
+            bound.append(anchor)
+            continue
+        quote = normalized_quote(anchor)
+        matches = {
+            str(doc_id)
+            for doc_id, text in chunks
+            if quote in normalized_quote(text)
+            and (not expected_doc_id or str(doc_id) == str(expected_doc_id))
+        }
+        if len(matches) != 1:
+            raise ValueError("dataset_anchor_document_required")
+        bound.append({"document_id": next(iter(matches)), "quote": anchor})
+    return normalize_anchors(bound)
+
+
 async def publish_dataset(db, dataset, snapshot_id, *, user=None):
     """校验必要标注并创建不可变题集版本；草稿修改不影响已发布版本。"""
     from app.services.data_platform_service import validate_snapshot
@@ -182,6 +226,8 @@ async def publish_dataset(db, dataset, snapshot_id, *, user=None):
         from app.evaluation.agent_scenarios import validate_agent_case
         for case in agent_cases:
             validate_agent_case(case)
+    snapshot_agent_cases = [c for c in agent_cases if case_requires_snapshot(c, "agent")]
+    needs_snapshot = dataset_requires_snapshot(dataset.kind, cases)
     if rag_cases:
         from app.evaluation.anchors import normalize_anchors
 
@@ -202,30 +248,56 @@ async def publish_dataset(db, dataset, snapshot_id, *, user=None):
                 if not turn.get("expected_answer"):
                     raise ValueError("scenario_turn_annotation_required")
             c["evidence_anchors"] = normalize_anchors(c.get("evidence_anchors"))
+    if snapshot_agent_cases:
+        from app.evaluation.anchors import normalize_anchors
+
+        for c in snapshot_agent_cases:
+            turns = c.get("turns") or []
+            if not turns:
+                if c.get("question_type") != "refusal" and not c.get("evidence_anchors"):
+                    raise ValueError("dataset_annotation_required")
+            else:
+                has_turn_anchor = any(
+                    isinstance(t, dict) and (t.get("question_type") == "refusal" or t.get("evidence_anchors"))
+                    for t in turns
+                )
+                if c.get("question_type") != "refusal" and not c.get("evidence_anchors") and not has_turn_anchor:
+                    raise ValueError("dataset_annotation_required")
+            if "evidence_anchors" in c:
+                c["evidence_anchors"] = normalize_anchors(c.get("evidence_anchors"))
+            for turn in turns:
+                if isinstance(turn, dict) and "evidence_anchors" in turn:
+                    turn["evidence_anchors"] = normalize_anchors(turn.get("evidence_anchors"))
+    version_ids = None
+    if needs_snapshot or snapshot_id is not None:
         snapshot = await db.get(KnowledgeSnapshot, snapshot_id) if snapshot_id else None
         if not snapshot or snapshot.knowledge_base_id != dataset.knowledge_base_id:
-            raise ValueError("snapshot_required")
+            raise ValueError("snapshot_required" if needs_snapshot else "snapshot_scope_mismatch")
         version_ids = await validate_snapshot(db, snapshot)
+    if version_ids is not None:
         # File suites use plain quotes. Bind those to a unique document in
-        # this snapshot so the normal engine can actually score their gold.
-        if any(isinstance(a, str) for c in rag_cases for a in c.get("evidence_anchors") or []):
+        # this snapshot so both RAG and snapshot-backed Agent engines can score gold anchors.
+        anchored_cases = [*rag_cases, *snapshot_agent_cases]
+        has_plain_quote = any(
+            isinstance(a, str)
+            for c in anchored_cases
+            for a in [*(c.get("evidence_anchors") or []), *(a2 for t in (c.get("turns") or []) if isinstance(t, dict) for a2 in (t.get("evidence_anchors") or []))]
+        )
+        if has_plain_quote:
             from app.models.chunk import Chunk
-            from app.evaluation.resume_dataset import normalized_quote
+
             chunks = (await db.execute(select(Chunk.document_id, Chunk.content).where(
                 Chunk.document_version_id.in_(version_ids)))).all()
-            for c in rag_cases:
-                bound = []
-                for anchor in c.get("evidence_anchors") or []:
-                    if isinstance(anchor, dict):
-                        bound.append(anchor)
-                        continue
-                    quote = normalized_quote(anchor)
-                    matches = {str(doc_id) for doc_id, text in chunks if quote in normalized_quote(text)
-                               and (not c.get("expected_doc_id") or str(doc_id) == str(c["expected_doc_id"]))}
-                    if len(matches) != 1:
-                        raise ValueError("dataset_anchor_document_required")
-                    bound.append({"document_id": next(iter(matches)), "quote": anchor})
-                c["evidence_anchors"] = normalize_anchors(bound)
+            for c in anchored_cases:
+                if c.get("evidence_anchors"):
+                    c["evidence_anchors"] = _bind_string_anchors(c.get("evidence_anchors"), c.get("expected_doc_id"), chunks)
+                for turn in c.get("turns") or []:
+                    if isinstance(turn, dict) and turn.get("evidence_anchors"):
+                        turn["evidence_anchors"] = _bind_string_anchors(
+                            turn.get("evidence_anchors"),
+                            turn.get("expected_doc_id") or c.get("expected_doc_id"),
+                            chunks,
+                        )
     versions = list(
         await db.scalars(
             select(EvalDatasetVersion).where(EvalDatasetVersion.dataset_id == dataset.id)
@@ -305,16 +377,18 @@ async def submit_task(db, user, payload, key, *, commit=True, runtime_override=N
         from app.services.acceptance_runtime_service import validate_acceptance_runtime
         await validate_acceptance_runtime(db, kb, user, runtime)
     sid = payload.snapshot_id or version.snapshot_id
-    if version.kind == "rag" or any(c.get("kind") == "rag" for c in version.cases):
+    needs_snapshot = dataset_requires_snapshot(version.kind, cases)
+    if needs_snapshot or sid is not None:
         from app.models.evaluation_platform import KnowledgeSnapshot
         from app.services.data_platform_service import validate_snapshot
 
         snap = await db.get(KnowledgeSnapshot, sid) if sid else None
         if not snap or snap.knowledge_base_id != kb.id:
-            raise ValueError("snapshot_required")
-        await validate_snapshot(db, snap, runtime)
-        if runtime.get("enable_graphrag"):
-            raise ValueError("snapshot_graphrag_unsupported")
+            raise ValueError("snapshot_required" if needs_snapshot else "snapshot_scope_mismatch")
+        if needs_snapshot:
+            await validate_snapshot(db, snap, runtime)
+            if runtime.get("enable_graphrag"):
+                raise ValueError("snapshot_graphrag_unsupported")
     from app.evaluation.provenance import prompt_manifest, tool_schema_identity
     from app.config import settings
     from app.services.eval_service import _judge_runtime

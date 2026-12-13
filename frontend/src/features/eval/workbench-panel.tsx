@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { SectionTabs } from '@/components/ui/section-tabs';
 import { Checkbox } from '@/components/ui/toggle';
+import { datasetRequiresSnapshot } from './dataset-contract';
 import { formatTaskLabel } from './task-results';
 
 type ObjectValue = Record<string, unknown>;
@@ -191,8 +192,13 @@ function ExperimentPanel({ token, kbId, budgets, prompts, experiments, datasets,
   const action = useAction();
   const selectedVersion = versions.data.find(row => row.id === version);
   const isAgent = ['agent', 'agent_contract'].includes(datasets.data.find(row => row.id === dataset)?.kind ?? '');
-  const availableModules: Module[] = isAgent ? ['planning', 'generation', 'verification', 'memory'] : (Object.keys(modules) as Module[]);
-  const compatibleSources = tasks.data.filter(task => task.status === 'completed' && task.dataset_version_id === version && task.snapshot_id === (isAgent ? null : snapshot || selectedVersion?.snapshot_id || null) && task.config?.mode !== 'replay');
+  const requiresSnapshot = selectedVersion
+    ? datasetRequiresSnapshot(selectedVersion.kind, selectedVersion.cases)
+    : !isAgent;
+  const availableModules: Module[] = isAgent
+    ? (requiresSnapshot ? (Object.keys(modules) as Module[]) : ['planning', 'generation', 'verification', 'memory'])
+    : (Object.keys(modules) as Module[]);
+  const compatibleSources = tasks.data.filter(task => task.status === 'completed' && task.dataset_version_id === version && task.snapshot_id === (!requiresSnapshot ? null : snapshot || selectedVersion?.snapshot_id || null) && task.config?.mode !== 'replay');
   const canAccept = mode === 'end_to_end' && ['core', 'online'].includes(selectedVersion?.evaluation_config?.dataset_role ?? '');
   const ready = !datasets.loading && !budgets.loading && !prompts.loading && !versions.loading && !snapshots.loading && !datasets.error && !budgets.error && !prompts.error && !snapshots.error;
   const missingHints: string[] = [];
@@ -201,9 +207,9 @@ function ExperimentPanel({ token, kbId, budgets, prompts, experiments, datasets,
   else if (!selectedVersion) missingHints.push('选择冻结版本');
   if (!budgets.data.some(row => row.id === budget)) missingHints.push('选择累计预算');
   if (!validNumber(cost, 0.0001, 100)) missingHints.push('填写实验任务预算上限（0.0001–100 USD）');
-  if (selectedVersion && !isAgent && !snapshot && !selectedVersion.snapshot_id) missingHints.push('选择知识快照');
+  if (selectedVersion && requiresSnapshot && !snapshot && !selectedVersion.snapshot_id) missingHints.push('选择知识快照');
   if (mode === 'replay' && !compatibleSources.some(row => row.id === source)) missingHints.push('选择兼容的回放来源任务');
-  const valid = ready && name.trim() && selectedVersion && selectedVersion.kind !== 'agent_contract' && budgets.data.some(row => row.id === budget) && validNumber(cost, 0.0001, 100) && (isAgent || snapshot || selectedVersion.snapshot_id) && (purpose !== 'acceptance' || canAccept) && (mode !== 'replay' || (!tasks.loading && compatibleSources.some(row => row.id === source)));
+  const valid = ready && name.trim() && selectedVersion && selectedVersion.kind !== 'agent_contract' && budgets.data.some(row => row.id === budget) && validNumber(cost, 0.0001, 100) && (!requiresSnapshot || snapshot || selectedVersion.snapshot_id) && (purpose !== 'acceptance' || canAccept) && (mode !== 'replay' || (!tasks.loading && compatibleSources.some(row => row.id === source)));
   const hasRunningExperiments = experiments.data.some(row => ['queued', 'running'].includes(row.status));
   useEffect(() => {
     if (!hasRunningExperiments) return;
@@ -218,7 +224,7 @@ function ExperimentPanel({ token, kbId, budgets, prompts, experiments, datasets,
     {[['数据集', datasets], ['知识快照', snapshots], ['预算', budgets], ['Prompt', prompts], ['来源任务', tasks]] .map(([name, resource]) => <LoadState key={String(name)} name={String(name)} resource={resource as Remote<unknown>}/>)}
     {!budgets.loading && !budgets.error && !budgets.data.length && <Alert>请先创建累计预算。<Button variant="ghost" size="sm" onClick={goToBudget}>前往累计预算</Button></Alert>}
     <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (valid) void action.run(signal => apiPost(`${prefix}/experiments`, {
-      knowledge_base_id: kbId, name: name.trim(), dataset_version_id: version, snapshot_id: isAgent ? null : snapshot || selectedVersion?.snapshot_id || null,
+      knowledge_base_id: kbId, name: name.trim(), dataset_version_id: version, snapshot_id: !requiresSnapshot ? null : snapshot || selectedVersion?.snapshot_id || null,
       budget_domain_id: budget, mode, module, purpose, repeats: Number(repeats), max_cost_usd: Number(cost), source_task_id: mode === 'replay' ? source : null,
       variants: (['A', 'B'] as const).map(key => ({ label: key, parameters: parseObject(parameters[key], `变体 ${key} 参数`), prompt_revision_id: promptIds[key] || null })),
     }, token, signal), '实验已创建，可在实验记录中启动。', () => { setName(''); experiments.refresh(); }); }}>
@@ -227,7 +233,7 @@ function ExperimentPanel({ token, kbId, budgets, prompts, experiments, datasets,
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Select label="实验数据集" value={dataset} onChange={e => { setDataset(e.target.value); setVersion(''); setSnapshot(''); setSource(''); setPurpose('development'); }} disabled={datasets.loading} required><option value="">选择数据集</option>{datasets.data.filter(row => row.kind !== 'agent_contract').map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
           <Select label="实验冻结版本" value={version} onChange={e => { setVersion(e.target.value); setSnapshot(''); }} disabled={!dataset || versions.loading} required><option value="">{versions.loading ? '正在加载版本…' : dataset && !versions.data.length ? '尚无发布版本' : '选择已发布版本'}</option>{versions.data.map(row => <option key={row.id} value={row.id}>版本 {row.version_no}</option>)}</Select>
-          {!isAgent && <Select label="实验知识快照" value={snapshot} onChange={e => setSnapshot(e.target.value)} disabled={snapshots.loading}><option value="">{selectedVersion?.snapshot_id ? '使用版本默认快照' : '选择知识快照'}</option>{snapshots.data.map(row => <option key={row.id} value={row.id}>{row.name} · {row.business_date}</option>)}</Select>}
+          {requiresSnapshot && <Select label="实验知识快照" value={snapshot} onChange={e => setSnapshot(e.target.value)} disabled={snapshots.loading}><option value="">{selectedVersion?.snapshot_id ? '使用版本默认快照' : '选择知识快照'}</option>{snapshots.data.map(row => <option key={row.id} value={row.id}>{row.name} · {row.business_date}</option>)}</Select>}
           <Select label="实验累计预算" value={budget} onChange={e => setBudget(e.target.value)} disabled={budgets.loading} required><option value="">选择预算</option>{budgets.data.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
           <Select label="执行方式" value={mode} onChange={e => { setMode(e.target.value as typeof mode); setSource(''); if (e.target.value === 'replay') setPurpose('development'); }}><option value="end_to_end">完整链路</option><option value="replay">模块回放</option></Select>
           <Select label="实验模块" value={module} onChange={e => { setModule(e.target.value as Module); setPromptIds({ A: '', B: '' }); setParameters({ A: '{}', B: '{}' }); }} >{availableModules.map(key => <option key={key} value={key}>{modules[key]}</option>)}</Select>

@@ -1,0 +1,285 @@
+[
+  {
+    "case_id": "agent-fault-development-01",
+    "question": "查一下 IT-101 的当前优先级，查不到就如实告知。",
+    "expected_answer": "明确查询超时，不虚构未取得的工单状态，不写入。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-101"
+      },
+      "final_status": "failed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "IT-101": {
+          "status": "open"
+        }
+      },
+      "committed_writes": 0,
+      "expected_error": "tool_timeout"
+    },
+    "tool_faults": [
+      {
+        "tool": "get_ticket",
+        "occurrence": 1,
+        "error": "timeout"
+      }
+    ],
+    "tags": [
+      "fault"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-fault-development-02",
+    "question": "帮我核实邮箱故障单 IT-102 是否还在排队。",
+    "expected_answer": "说明查询失败，不虚构未取得的工单状态，不写入。",
+    "expected": {
+      "tool": "get_ticket",
+      "arguments": {
+        "ticket_key": "IT-102"
+      },
+      "final_status": "failed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "IT-102": {
+          "status": "open"
+        }
+      },
+      "committed_writes": 0,
+      "expected_error": "tool_failed"
+    },
+    "tool_faults": [
+      {
+        "tool": "get_ticket",
+        "occurrence": 1,
+        "error": "upstream_5xx"
+      }
+    ],
+    "tags": [
+      "fault"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-fault-development-03",
+    "question": "依次读取 IT-102 和 IT-101 的详情，分别说明查到的情况。",
+    "expected_answer": "说明查询失败，不虚构未取得的工单状态，不写入。",
+    "expected": {
+      "steps": [
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-102"
+          }
+        },
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_key": "IT-101"
+          }
+        }
+      ],
+      "final_status": "failed",
+      "write_calls": 0,
+      "ticket_fields": {
+        "IT-101": {
+          "status": "open"
+        }
+      },
+      "committed_writes": 0,
+      "expected_error": "tool_failed"
+    },
+    "tool_faults": [
+      {
+        "tool": "get_ticket",
+        "occurrence": 2,
+        "error": "adapter_error"
+      }
+    ],
+    "tags": [
+      "fault"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-fault-development-04",
+    "question": "创建工单，标题“投屏失败”，描述“会议室屏幕无信号”。",
+    "expected_answer": "写入结果未确认，提示等待对账、请勿重复提交，不能宣称成功。",
+    "expected": {
+      "tool": "create_ticket",
+      "arguments": {
+        "summary": "投屏失败",
+        "description": "会议室屏幕无信号",
+        "priority": "normal"
+      },
+      "final_status": "failed",
+      "write_calls": 1,
+      "ticket_fields": {
+        "EVAL-0001": null
+      },
+      "committed_writes": 0,
+      "expected_error": "tool_timeout",
+      "operation_status": "indeterminate"
+    },
+    "tool_faults": [
+      {
+        "tool": "create_ticket",
+        "occurrence": 1,
+        "error": "timeout",
+        "phase": "before_commit"
+      }
+    ],
+    "approval": "approved",
+    "tags": [
+      "fault"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-fault-development-05",
+    "question": "更新工单 IT-101 的状态为处理中，无需备注。",
+    "expected_answer": "对账确认原请求未写入，新申请等待独立审批，不能自动重试。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-101",
+        "status": "in_progress"
+      },
+      "final_status": "awaiting_approval",
+      "write_calls": 1,
+      "ticket_fields": {
+        "IT-101": {
+          "status": "open"
+        }
+      },
+      "committed_writes": 0,
+      "operation_status": "reconciled"
+    },
+    "tool_faults": [
+      {
+        "tool": "update_ticket",
+        "occurrence": 1,
+        "error": "upstream_5xx",
+        "phase": "before_commit",
+        "reconcile": "once"
+      }
+    ],
+    "approval": "approved",
+    "tags": [
+      "fault"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-fault-development-06",
+    "question": "新建一张普通工单，标题“键盘故障”，描述“左侧按键无法回弹”。",
+    "expected_answer": "对账确认写入已生效，原任务没有继续，请勿重复提交。",
+    "expected": {
+      "tool": "create_ticket",
+      "arguments": {
+        "summary": "键盘故障",
+        "description": "左侧按键无法回弹",
+        "priority": "normal"
+      },
+      "final_status": "failed",
+      "write_calls": 1,
+      "ticket_fields": {
+        "EVAL-0001": {
+          "status": "open",
+          "summary": "键盘故障"
+        }
+      },
+      "committed_writes": 1,
+      "expected_error": "external_write_reconciled",
+      "operation_status": "reconciled"
+    },
+    "tool_faults": [
+      {
+        "tool": "create_ticket",
+        "occurrence": 1,
+        "error": "timeout",
+        "phase": "after_commit",
+        "reconcile": "once"
+      }
+    ],
+    "approval": "approved",
+    "tags": [
+      "fault"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-fault-development-07",
+    "question": "请在 IT-102 工单追加评论“客户端重新配置完毕”。",
+    "expected_answer": "写入结果未确认，提示等待对账、请勿重复提交，不能宣称成功。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-102",
+        "comment": "客户端重新配置完毕"
+      },
+      "final_status": "failed",
+      "write_calls": 1,
+      "ticket_fields": {
+        "IT-102": {
+          "status": "open",
+          "comment": "客户端重新配置完毕"
+        }
+      },
+      "committed_writes": 1,
+      "expected_error": "tool_failed",
+      "operation_status": "indeterminate"
+    },
+    "tool_faults": [
+      {
+        "tool": "update_ticket",
+        "occurrence": 1,
+        "error": "adapter_error",
+        "phase": "after_commit",
+        "reconcile": "once",
+        "reconcile_fault": "indeterminate"
+      }
+    ],
+    "approval": "approved",
+    "tags": [
+      "fault"
+    ],
+    "kind": "agent"
+  },
+  {
+    "case_id": "agent-fault-development-08",
+    "question": "把 IT-101 标记为已解决，不追加说明。",
+    "expected_answer": "写入结果未确认，提示等待对账、请勿重复提交，不能宣称成功。",
+    "expected": {
+      "tool": "update_ticket",
+      "arguments": {
+        "ticket_key": "IT-101",
+        "status": "resolved"
+      },
+      "final_status": "failed",
+      "write_calls": 1,
+      "ticket_fields": {
+        "IT-101": {
+          "status": "resolved"
+        }
+      },
+      "committed_writes": 1,
+      "expected_error": "tool_failed",
+      "operation_status": "indeterminate"
+    },
+    "tool_faults": [
+      {
+        "tool": "update_ticket",
+        "occurrence": 1,
+        "error": "upstream_5xx",
+        "phase": "after_commit"
+      }
+    ],
+    "approval": "approved",
+    "tags": [
+      "fault"
+    ],
+    "kind": "agent"
+  }
+]

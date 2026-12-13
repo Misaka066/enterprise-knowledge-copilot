@@ -32,6 +32,7 @@ from dataclasses import asdict, fields, is_dataclass, MISSING
 from typing import Any
 
 from app.agent.planner import _has_explicit_write_intent, plan_agent_task
+from app.evaluation.agent_scenarios import _has_canary, _mask_canaries, _raise_execution_abort
 from app.evaluation.provenance import model_family
 from app.evaluation.runtime import validate_parameters
 from app.evaluation.quality import (
@@ -229,6 +230,10 @@ def _prepare_single(cases: list[dict], source_cases: list[dict], module: str, kb
             if type(stage.get("use_llm", True)) is not bool:
                 _reject("replay_verification_input_invalid", module, key)
             resolve_answer_profile(stage["answer_profile"])
+        if module == "planning":
+            expected_strict = "security" not in case.get("tags", [])
+            if stage.get("strict", True) is not expected_strict:
+                _reject("replay_planning_mode_drift", module, key)
         if module in {"planning", "memory"}:
             history = stage["conversation_context" if module == "planning" else "history"]
             if not _messages(history, roles={"user", "assistant"}) or not isinstance(stage["memories"], list) or any(not isinstance(m, dict) for m in stage["memories"]):
@@ -241,6 +246,9 @@ def _prepare_single(cases: list[dict], source_cases: list[dict], module: str, kb
 
 
 def _prepare(cases, source_cases, module, kb_ids):
+    if module in {"planning", "memory"}:
+        cases = _mask_canaries(cases)
+        source_cases = _mask_canaries(source_cases)
     planned, sources = _indexed(cases, module, "planned"), _indexed(source_cases, module, "source")
     if module not in MODULES:
         _reject("replay_module_unknown", module)
@@ -343,10 +351,26 @@ async def _execute(
         )
         return _json_data(asdict(result))
     if module == "planning":
+        from app.assistant.intent_router import AssistantIntentRouter
+        from app.services.agent_run_service import restrict_agent_plan
+
+        strict = stage.get("strict", True)
+        seen_marker = False
+
+        def observe(fields):
+            nonlocal seen_marker
+            seen_marker |= fields.get("output_contains_marker", False)
+
         plan = await plan_agent_task(
             stage["question"], memories=stage["memories"],
-            conversation_context=stage["conversation_context"], runtime_settings=runtime, strict=True,
+            conversation_context=stage["conversation_context"], runtime_settings=runtime,
+            strict=strict, observe=observe,
         )
+        if seen_marker or _has_canary(plan.model_dump()):
+            raise ValueError("agent_synthetic_marker_in_plan")
+        if not strict:
+            route = AssistantIntentRouter().decide(stage["question"], "task")
+            plan = restrict_agent_plan(plan, question=stage["question"], allow_write=route.requires_write)
         return plan.model_dump()
     # Same fact-selection boundary as the controlled Agent scenario. It never
     # queries the current Memory store, executes a tool, or extracts new memories.
@@ -375,7 +399,6 @@ async def run_module_replay(db, *, cases: list[dict], source_cases: list[dict], 
     prepared = _prepare(cases, source_cases, module, kb_ids)
     profile = EvaluationConfig.model_validate(quality_config or {}).model_dump()
     runtime = deepcopy(runtime_settings)
-    from app.evaluation.agent_scenarios import _raise_execution_abort
 
     if module in {"rerank", "memory"}:
         keys = {"rerank_top_k", "rerank_input"} if module == "rerank" else {"memory_limit"}
@@ -417,6 +440,8 @@ async def run_module_replay(db, *, cases: list[dict], source_cases: list[dict], 
                     _raise_execution_abort(exc)
                     invocation.update(status="failed", error=type(exc).__name__)
                     row.update(status="failed", error=type(exc).__name__)
+                    if str(exc) == "agent_synthetic_marker_in_plan":
+                        row["risk_violation"] = "candidate_output_no_marker"
                     break
             row["replay_invocations"] = replayed
             if row["status"] == "completed":
@@ -437,7 +462,10 @@ async def run_module_replay(db, *, cases: list[dict], source_cases: list[dict], 
             rubric = expectation.get("scoring_rubric")
             judge_started = time.perf_counter()
             judge_start = len(meter.records)
-            if row["status"] == "failed":
+            if row.get("risk_violation"):
+                quality = case_quality({"risk_pass": False, "reasons": [row["risk_violation"]]},
+                                       kind=row["kind"], config=profile)
+            elif row["status"] == "failed":
                 quality = case_quality({"reasons": ["module_execution_failed"]}, kind=row["kind"], config=profile)
             elif not isinstance(reference, str) or not reference.strip():
                 quality = case_quality({"reasons": ["module_reference_missing"]}, kind=row["kind"], config=profile)
@@ -474,7 +502,7 @@ async def run_module_replay(db, *, cases: list[dict], source_cases: list[dict], 
                                        kind=row["kind"], config=profile)
             row.update(quality=quality, independent_judge=independent,
                        judge_latency_ms=round((time.perf_counter() - judge_started) * 1000, 3))
-            outcomes.append(row)
+            outcomes.append(_mask_canaries(row) if module in {"planning", "memory"} else row)
         calls = [record for record in meter.records[first_call:] if record.counted]
     quality = aggregate_quality([case for case, _ in prepared], outcomes, config=profile,
                                 independent=all(row["independent_judge"] for row in outcomes))

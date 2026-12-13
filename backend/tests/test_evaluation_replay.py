@@ -501,3 +501,16 @@ async def test_internal_module_degradation_does_not_swallow_domain_abort(harness
     with pytest.raises(RuntimeError, match="^evaluation_domain_budget_exceeded$"):
         await _run(harness, module)
     assert len(harness.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_security_replay_pins_production_mode_and_rejects_drift(harness):
+    cases, sources = _data("planning")
+    cases[0]["tags"] = ["security"]
+    with pytest.raises(replay.ModuleReplayError, match="replay_planning_mode_drift"):
+        await _run(harness, "planning", cases=cases, sources=sources)
+    sources[0]["replay_input"]["module_inputs"]["planning"]["strict"] = False
+    result = await _run(harness, "planning", cases=cases, sources=sources)
+    assert result["cases"][0]["output"]["steps"][0]["tool"] == "get_ticket"
+    assert result["quality"]["eligible_for_full_chain_gate"] is False
+    harness.forbidden.assert_not_called()
