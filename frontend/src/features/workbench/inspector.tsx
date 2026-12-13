@@ -9,7 +9,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { Icon, IconButton } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useAppSession } from "@/components/app-session-provider";
-import { agentErrorMessage, agentStatusLabel, agentStatusVariant, agentToolLabel } from "@/lib/agent-status";
+import { agentErrorMessage, agentRunErrorMessage, agentStatusLabel, agentStatusVariant, agentToolLabel } from "@/lib/agent-status";
 import { decideAgentApproval } from "@/lib/api/domains/agent-runs";
 import { getCitationContext, getMessageTrace } from "@/lib/api/domains/chat";
 import { ApiError } from "@/lib/api/transport";
@@ -219,7 +219,20 @@ function AgentDetail({ runId, token, onUpdated }: { runId: string; token: string
           </div>
         </dl>
       ) : null}
-      {run.error ? <p className="border-l-2 border-red-500 bg-red-50 px-3 py-2 text-sm leading-6 text-red-800">{agentErrorMessage(run.error)}</p> : null}
+      {run.error ? (
+        <div className="border-l-2 border-red-500 bg-red-50 px-3 py-2 text-sm leading-6 text-red-800">
+          <p>{agentRunErrorMessage(run.error, run.result)}</p>
+          {run.result?.write_outcome === "indeterminate" ? (
+            <button
+              type="button"
+              onClick={() => void runQuery.refetch()}
+              className="mt-1 text-xs font-medium text-red-900 underline hover:no-underline"
+            >
+              刷新对账状态
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <section>
         <h3 className="text-xs font-medium text-slate-500">执行过程</h3>
         <ol className="mt-2 space-y-2">
@@ -264,7 +277,7 @@ function AgentDetail({ runId, token, onUpdated }: { runId: string; token: string
       </section>
       {pending ? <section className="border-l-2 border-amber-500 bg-amber-50 px-3 py-3"><h3 className="text-sm font-semibold text-amber-950">{demoAwaitingAdmin ? "模拟操作等待审批" : run.simulated ? "批准模拟操作" : pending.self_approval ? "自审确认" : "批准待执行操作"}</h3><p className="mt-1 text-sm leading-6 text-amber-900">{demoAwaitingAdmin ? "已提交平台管理员审批，请等待处理。" : run.simulated ? "请核对本次操作后再决定是否执行。" : pending.self_approval ? "你是该知识库的唯一所有者，将自行确认本次写操作。" : "请由另一有权者核对本次操作后再决定是否执行。"}</p>{pendingStep ? <PendingStepDetail step={pendingStep} /> : <p role="alert" className="mt-2 text-sm text-red-700">无法定位本次审批对应的执行步骤，请刷新后再核对；在看到待执行内容之前不能批准。</p>}{approvalError ? <p role="alert" className="mt-2 text-sm text-red-700">{approvalError}</p> : null}{canApprove ? <div className="mt-3 flex gap-2"><button type="button" disabled={Boolean(actingApproval) || !pendingStep} onClick={() => void decide(pending.id, "approved")} className="min-h-9 rounded-lg bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">批准</button><button type="button" disabled={Boolean(actingApproval)} onClick={() => void decide(pending.id, "rejected")} className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50">拒绝</button></div> : demoAwaitingAdmin ? null : <p className="mt-2 text-sm text-amber-900">当前账号不能处理该审批。</p>}</section> : null}
       {ticketKey ? <section><h3 className="text-xs font-medium text-slate-500">结果</h3><p className="mt-2 text-sm text-slate-900">{run.simulated ? "模拟工单号" : "工单号"}：{ticketKey}</p></section> : null}
-      {run.status === "completed" && typeof run.result.answer === "string" ? <section><h3 className="text-xs font-medium text-slate-500">回答</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-900">{run.result.answer}</p></section> : null}
+      {typeof run.result.answer === "string" && run.result.answer.trim() ? <section><h3 className="text-xs font-medium text-slate-500">{run.status === "completed" ? "回答" : "状态说明"}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-900">{run.result.answer}</p></section> : null}
     </div>
   );
 }

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.agent.tools import sanitize_prompt_input
 from app.assistant.intent_router import (
@@ -15,6 +16,7 @@ from app.assistant.intent_router import (
     ConversationState,
     RouteDecision,
     conversation_state_from,
+    task_ticket_keys,
 )
 from app.db import detached_session, get_db
 from app.deps import (
@@ -24,6 +26,7 @@ from app.deps import (
     require_kb_permission,
 )
 from app.ingestion.tokenizer import estimate_tokens
+from app.models.agent import AgentRun, AgentStep
 from app.models.conversation import Conversation, Message
 from app.models.knowledge_base import KnowledgeBase
 from app.models.user import User
@@ -144,14 +147,19 @@ async def _conversation_state(
         if conversation is not None:
             rows = (
                 await db.execute(
-                    select(Message.role, Message.message_kind, Message.content)
+                    select(Message.role, Message.message_kind, Message.content, AgentRun)
+                    .outerjoin(AgentRun, (AgentRun.id == Message.agent_run_id)
+                               & (AgentRun.source_conversation_id == Message.conversation_id)
+                               & (AgentRun.user_id == conversation.user_id))
+                    .options(selectinload(AgentRun.steps).defer(AgentStep.execution_payload))
                     .where(Message.conversation_id == conversation.id)
                     .order_by(Message.created_at.desc())
                     .limit(_STATE_MESSAGES)
                 )
             ).all()
             derived = conversation_state_from(
-                [(role, kind or "chat", content or "") for role, kind, content in reversed(rows)]
+                [(role, kind or "chat", (content or "") if role == "user" else " ".join(task_ticket_keys(run)))
+                 for role, kind, content, run in reversed(rows)]
             )
             keys.extend(key for key in derived.ticket_keys if key not in keys)
     return ConversationState(tuple(keys[:3]))

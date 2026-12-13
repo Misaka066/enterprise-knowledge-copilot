@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { TaskMessage } from "./task-message";
+import { agentRunErrorMessage } from "@/lib/agent-status";
 import type { AgentRun, Message } from "@/lib/api/types";
 
 describe("TaskMessage", () => {
@@ -54,4 +55,21 @@ it("labels solo-owner self-approval explicitly as confirmation rather than third
   } as unknown as AgentRun;
   render(<TaskMessage message={{ content: "任务已提交审批。" } as Message} run={run} onOpen={() => undefined} />);
   expect(screen.getByText("待你确认执行：创建工单 · VPN 无法连接")).toBeInTheDocument();
+});
+
+it("prefers authoritative server summary for indeterminate or reconciled failed runs without encouraging retry", () => {
+  const run = {
+    status: "failed",
+    error: "tool_timeout",
+    steps: [{ id: "step-1", sequence: 1, tool_name: "update_ticket", status: "failed" }],
+    result: {
+      write_outcome: "indeterminate",
+      answer: "工单写入结果尚未确认，请勿重复提交，等待管理员对账。",
+    },
+  } as unknown as AgentRun;
+  render(<TaskMessage message={{ content: "任务未完成。" } as Message} run={run} onOpen={() => undefined} />);
+  expect(screen.getByText("工单写入结果尚未确认，请勿重复提交，等待管理员对账。")).toBeInTheDocument();
+  expect(screen.queryByText("任务未完成。")).not.toBeInTheDocument();
+  expect(agentRunErrorMessage("tool_timeout", run.result)).toContain("请勿重复提交");
+  expect(agentRunErrorMessage("tool_timeout", run.result)).not.toContain("请稍后重试");
 });

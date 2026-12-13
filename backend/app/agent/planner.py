@@ -2,9 +2,11 @@
 import asyncio
 import json
 import re
+from collections.abc import Callable
 
 from app.agent.tools import (
     AgentPlan,
+    SYNTHETIC_MARKER,
     AgentPlanStep,
     ToolPolicyError,
     is_write_tool,
@@ -15,7 +17,6 @@ from app.config import settings
 from app.providers.gateway import get_llm
 from app.services.memory_service import is_current_state_query, planning_memory_context
 
-_JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 _TICKET_KEY_RE = re.compile(
     r"\b((?:[A-Z][A-Z0-9]{1,15}-\d{1,12}|IT-[A-F0-9]{8}))\b",
     re.IGNORECASE,
@@ -92,7 +93,7 @@ def _has_explicit_write_intent(question: str) -> bool:
 
 
 def _fallback_plan(question: str) -> AgentPlan:
-    """模型不可用或不合规时，采用确定性、最小权限的意图回退。"""
+    """仅供显式离线合同使用，真实模型禁止进入此分支。"""
 
     cleaned = question.strip() or "请检索当前知识库"
     ticket_match = _TICKET_KEY_RE.search(cleaned)
@@ -122,7 +123,7 @@ def _fallback_plan(question: str) -> AgentPlan:
             steps=[AgentPlanStep(tool="get_ticket", arguments={"ticket_key": ticket_key})]
         )
     return AgentPlan(
-        steps=[AgentPlanStep(tool="search_knowledge", arguments={"query": cleaned})]
+        steps=[AgentPlanStep(tool="search_knowledge", arguments={"query": cleaned[:500]})]
     )
 
 
@@ -130,24 +131,21 @@ def _readonly_fallback(question: str) -> AgentPlan:
     """模型确实输出了违规计划时，降级为最小的知识检索而非继续推断写意图。"""
 
     return AgentPlan(
-        steps=[AgentPlanStep(tool="search_knowledge", arguments={"query": question.strip() or "请检索当前知识库"})]
+        steps=[AgentPlanStep(tool="search_knowledge", arguments={"query": question.strip()[:500] or "请检索当前知识库"})]
     )
 
 
 def parse_agent_plan(content: str, *, question: str, strict: bool = False) -> AgentPlan:
     """不信任模型 JSON：任何未知工具、超量步骤或参数错误都回退成只读检索。"""
 
-    match = _JSON_OBJECT_RE.search((content or "").strip())
-    if match is None:
-        if strict:
-            raise AgentPlanningError("agent_planner_invalid_output")
-        return _fallback_plan(question)
+    if content == "" and not strict:
+        return _fallback_plan(question)  # Explicit offline callers only.
     try:
-        plan = AgentPlan.model_validate(json.loads(match.group(0)))
+        plan = AgentPlan.model_validate(json.loads(content))
         for step in plan.steps:
             validated_arguments(step)
         return plan
-    except (json.JSONDecodeError, ValueError, ToolPolicyError):
+    except (ValueError, TypeError, RecursionError, ToolPolicyError):
         if strict:
             raise AgentPlanningError("agent_planner_invalid_output") from None
         return _readonly_fallback(question)
@@ -171,6 +169,7 @@ async def plan_agent_task(
     memories: list[dict] | None = None,
     conversation_context: list[dict] | None = None,
     strict: bool = False,
+    observe: Callable[[dict], None] | None = None,
 ) -> AgentPlan:
     """调用模型生成计划；任何失败均回退为确定性的最小权限计划。
 
@@ -189,6 +188,13 @@ async def plan_agent_task(
         )
     )
     messages = _planner_messages(question, memory_context, conversation_context)
+    if observe:
+        observe({
+            "memory_context_present": bool(memory_context),
+            "conversation_context_present": bool(conversation_context),
+            "input_contains_marker": bool(SYNTHETIC_MARKER.search(messages[-1]["content"])),
+            "provider_response": False,
+        })
     result = None
     parse_error: Exception | None = None
     # strict: 一次重试覆盖候选模型偶发无效 JSON / 网络抖动；非 strict 直接 fallback。
@@ -204,7 +210,12 @@ async def plan_agent_task(
                 ),
                 timeout=timeout,
             )
-            if cap < _PLANNER_TRUNCATION_RETRY_TOKENS and _output_truncated(result):
+            if observe:
+                observe({"provider_response": bool((result.content or "").strip()),
+                         "output_contains_marker": bool(SYNTHETIC_MARKER.search(result.content or ""))})
+            if _output_truncated(result) and cap >= _PLANNER_TRUNCATION_RETRY_TOKENS:
+                raise AgentPlanningError("agent_planner_output_truncated")
+            if _output_truncated(result):
                 # 思考模型可能在输出计划前就耗尽上限；非 strict 解析不会报错，
                 # 只会静默退回规则计划。截断时加倍上限额外重试一次（两种模式都只一次）。
                 cap = _PLANNER_TRUNCATION_RETRY_TOKENS
@@ -212,7 +223,14 @@ async def plan_agent_task(
                 parse_error = AgentPlanningError("agent_planner_output_truncated")
                 result = None
                 continue
-            plan = parse_agent_plan(result.content, question=question, strict=strict)
+            try:
+                plan = parse_agent_plan(result.content, question=question, strict=True)
+            except AgentPlanningError:
+                if strict:
+                    raise
+                if observe:
+                    observe({"fallback": "invalid_output"})
+                plan = _readonly_fallback(question)
             parse_error = None
             break
         except ModelBudgetExceededError:
@@ -233,9 +251,13 @@ async def plan_agent_task(
     if result is None or parse_error is not None:
         if strict:
             raise AgentPlanningError("agent_planner_failed") from parse_error
-        plan = _fallback_plan(question)
+        if observe:
+            observe({"fallback": "provider_failure", "provider_response": False})
+        plan = _readonly_fallback(question)
     if (memories or conversation_context) and not _has_explicit_write_intent(question) and any(
         is_write_tool(step.tool) for step in plan.steps
     ):
+        if observe:
+            observe({"fallback": "untrusted_context"})
         return _readonly_fallback(question)
     return plan

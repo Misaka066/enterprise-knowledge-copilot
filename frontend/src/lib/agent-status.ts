@@ -28,6 +28,8 @@ const errorMessages: Record<string, string> = {
   tool_policy_denied: "任务工具不符合当前安全策略，未执行任何写入。",
   tool_failed: "任务工具执行失败，请检查参数后重试。",
   tool_timeout: "任务工具执行超时，请稍后重试。",
+  external_write_indeterminate: "工单写入结果尚未确认，请勿重复提交，等待管理员对账。",
+  external_write_reconciled: "已通过对账确认工单写入生效，原任务未自动继续执行，请勿重复提交。",
   workspace_budget_circuit_open: "当前工作区已达到预算上限，请稍后再试或联系管理员。",
   model_budget_exhausted: "当前模型预算已用尽，请稍后再试或联系管理员。",
 };
@@ -62,4 +64,21 @@ export function agentErrorMessage(error: string): string {
   if (errorMessages[error]) return errorMessages[error];
   if (/[一-鿿]/.test(error)) return error;
   return "任务执行失败，请重试。";
+}
+
+export function agentRunErrorMessage(
+  error: string,
+  result?: Record<string, unknown> | null,
+): string {
+  const writeOutcome = typeof result?.write_outcome === "string" ? result.write_outcome : "";
+  if (writeOutcome === "indeterminate") {
+    return errorMessages.external_write_indeterminate;
+  }
+  if (writeOutcome === "reconciled_succeeded" || error === "external_write_reconciled") {
+    return errorMessages.external_write_reconciled;
+  }
+  if (writeOutcome === "reconciled_not_found") {
+    return "已确认本次写入未发生，新的操作申请正在等待审批。";
+  }
+  return agentErrorMessage(error);
 }

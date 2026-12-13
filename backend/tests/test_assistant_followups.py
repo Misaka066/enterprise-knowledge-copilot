@@ -263,7 +263,12 @@ class ConversationStateEndpointTest(unittest.IsolatedAsyncioTestCase):
     async def test_resolved_key_leads_then_conversation_keys(self):
         user_id = uuid.uuid4()
         conversation = Conversation(id=uuid.uuid4(), user_id=user_id)
-        rows = [("assistant", "task", "OPS-7 已更新"), ("user", "chat", "查 IT-100")]
+        run = SimpleNamespace(steps=[
+            SimpleNamespace(tool_name="search_knowledge", status="completed", result={"answer": "示例 IT-999"}),
+            SimpleNamespace(tool_name="update_ticket", status="completed", result={"ticket": {"key": "OPS-7"}}),
+        ])
+        rows = [("assistant", "task", "示例 IT-999，OPS-7 已更新", run),
+                ("assistant", "task", "无关联任务 IT-998", None), ("user", "chat", "查 IT-100", None)]
         db = SimpleNamespace(
             get=AsyncMock(return_value=conversation),
             execute=AsyncMock(return_value=SimpleNamespace(all=lambda: rows)),

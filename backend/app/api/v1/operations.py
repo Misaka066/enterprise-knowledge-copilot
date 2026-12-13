@@ -13,6 +13,7 @@ from app.db import get_db
 from app.deps import require_admin
 from app.models.agent import AgentRun, AgentStep, Approval, ExternalWriteOperation
 from app.models.user import User
+from app.models.workspace import Workspace
 from app.schemas.agent import ExternalWriteOperationOut, ExternalWriteReconcileOut
 from app.services.agent_run_service import open_execution_payload_for_reconciliation
 from app.services.audit_service import record_audit_log
@@ -51,6 +52,13 @@ async def runtime_health(user: User = Depends(require_admin)) -> dict:
     }
 
 
+def _visible_operations():
+    return (select(ExternalWriteOperation)
+            .join(AgentRun, AgentRun.id == ExternalWriteOperation.agent_run_id)
+            .join(Workspace, Workspace.id == AgentRun.workspace_id)
+            .where(Workspace.workspace_type != "evaluation"))
+
+
 @router.get("/external-write-operations", response_model=list[ExternalWriteOperationOut])
 async def list_external_write_operations(
     status_filter: str | None = Query(default=None, alias="status"),
@@ -58,7 +66,7 @@ async def list_external_write_operations(
     user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> list[ExternalWriteOperation]:
-    statement = select(ExternalWriteOperation).order_by(ExternalWriteOperation.updated_at.desc())
+    statement = _visible_operations().order_by(ExternalWriteOperation.updated_at.desc())
     if status_filter:
         statement = statement.where(ExternalWriteOperation.status == status_filter)
     return list((await db.scalars(statement.limit(limit))).all())
@@ -70,7 +78,7 @@ async def get_external_write_operation(
     user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> ExternalWriteOperation:
-    operation = await db.get(ExternalWriteOperation, operation_id)
+    operation = await db.scalar(_visible_operations().where(ExternalWriteOperation.id == operation_id))
     if operation is None:
         raise HTTPException(status_code=404, detail="External write operation not found")
     return operation
@@ -85,17 +93,24 @@ async def reconcile_external_write_operation(
     user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> ExternalWriteReconcileOut:
+    # Match the approval path’s lock order and keep fixtures off the live adapter.
+    run = await db.scalar(
+        select(AgentRun).join(ExternalWriteOperation, ExternalWriteOperation.agent_run_id == AgentRun.id)
+        .join(Workspace, Workspace.id == AgentRun.workspace_id)
+        .where(ExternalWriteOperation.id == operation_id, Workspace.workspace_type != "evaluation")
+        .with_for_update(of=AgentRun)
+    )
+    if run is None:
+        raise HTTPException(status_code=404, detail="External write operation not found")
     operation = await db.scalar(
-        select(ExternalWriteOperation)
-        .where(ExternalWriteOperation.id == operation_id)
-        .with_for_update()
+        select(ExternalWriteOperation).where(ExternalWriteOperation.id == operation_id)
+        .with_for_update().execution_options(populate_existing=True)
     )
     if operation is None:
         raise HTTPException(status_code=404, detail="External write operation not found")
-    run = await db.get(AgentRun, operation.agent_run_id)
     step = await db.get(AgentStep, operation.agent_step_id)
     approval = await db.get(Approval, operation.approval_id)
-    if run is None or step is None or approval is None:
+    if step is None or approval is None:
         raise HTTPException(status_code=409, detail="External write operation is incomplete")
     arguments = open_execution_payload_for_reconciliation(step.execution_payload)
     if arguments is None:

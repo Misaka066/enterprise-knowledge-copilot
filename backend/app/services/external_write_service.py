@@ -8,9 +8,10 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.tools import sanitize_tool_data
 from app.config import settings
 from app.models.agent import AgentRun, AgentStep, Approval, ExternalWriteOperation
 from app.observability.metrics import observe_external_write_indeterminate
@@ -102,8 +103,19 @@ async def reconcile_external_write(
     确认未发生才创建等待人工再次批准的步骤。调用方持锁并负责提交事务。"""
     if operation.status not in {"inflight", "indeterminate"}:
         raise ExternalWriteReconciliationError("external_write_not_reconcilable")
+    if (operation.agent_run_id != run.id or operation.agent_step_id != step.id
+            or operation.approval_id != approval.id or step.agent_run_id != run.id
+            or approval.agent_run_id != run.id or approval.agent_step_id != step.id
+            or operation.idempotency_key != approval.idempotency_key
+            or operation.operation != step.tool_name):
+        raise ExternalWriteReconciliationError("external_write_scope_mismatch")
     if canonical_request_hash(execution_arguments) != operation.request_hash:
         raise ExternalWriteReconciliationError("external_write_payload_integrity_failed")
+    # The admin endpoint may load the aggregate without collections. Avoid
+    # implicit async lazy loads while rebuilding its summary after reconciliation.
+    missing = inspect(run).unloaded.intersection({"steps", "approvals"})
+    if missing and isinstance(db, AsyncSession):
+        await db.refresh(run, attribute_names=list(missing))
     result = await adapter.reconcile_write(
         db=db,
         knowledge_base_id=run.knowledge_base_id,
@@ -113,19 +125,24 @@ async def reconcile_external_write(
         external_id=operation.external_id,
     )
     now = datetime.now(timezone.utc)
+    from app.services.agent_run_service import refresh_reconciled_task
+
     if result.state == "succeeded":
         operation.status = "reconciled"
-        operation.result = dict(result.ticket or {})
+        operation.result = sanitize_tool_data(dict(result.ticket or {}))
         operation.external_id = str((result.ticket or {}).get("key") or operation.external_id or "") or None
         operation.reconciliation_note = result.note[:500]
         operation.reconciled_at = now
         approval.status = "approved"
         step.status = "completed"
-        step.result = {"ticket": dict(result.ticket or {}), "reconciled": True}
+        step.result = {"ticket": dict(operation.result), "reconciled": True}
+        step.error = None
+        step.execution_payload = None
         # Do not auto-run later steps as an administrator: a reconciliation is
         # evidence collection, not a new end-user execution authorization.
         run.status = "failed"
         run.error = "external_write_reconciled"
+        await refresh_reconciled_task(db, run=run, state=result.state)
         return result, None
     if result.state == "not_found":
         operation.status = "reconciled"
@@ -186,7 +203,16 @@ async def reconcile_external_write(
         step.execution_payload = None
         run.status = "awaiting_approval"
         run.error = None
+        run.steps.append(replacement_step)
+        run.approvals.append(replacement)
+        await refresh_reconciled_task(db, run=run, state=result.state)
         return result, replacement
     mark_indeterminate(operation, note=result.note)
+    # A worker may have disappeared after recording an inflight request.
+    # Freeze the approval just as the synchronous timeout handler does.
+    if run.status != "failed":
+        approval.status = step.status = run.status = "failed"
+        step.error = run.error = "tool_failed"
     operation.reconciled_at = now
+    await refresh_reconciled_task(db, run=run, state=result.state)
     return result, None

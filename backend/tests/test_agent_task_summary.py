@@ -26,3 +26,16 @@ def test_multiple_ticket_steps_deliver_latest_observed_state():
         for i,status in enumerate(('open','resolved'),1)])
     run.result = _summary(run)
     assert 'resolved' in run.result['answer'] and '(open)' not in run.result['answer']
+
+
+def test_knowledge_is_retained_while_waiting_for_ticket_approval():
+    run = SimpleNamespace(status="awaiting_approval", execution_mode="normal", steps=[
+        SimpleNamespace(sequence=1, tool_name="search_knowledge", status="completed",
+                        result={"answer": "应在二十分钟内登记。[1]", "verification_status": "supported",
+                                "delivery_outcome": "answer", "citations": [{"chunk_id": "a"}]}),
+        SimpleNamespace(sequence=2, tool_name="create_ticket", status="awaiting_approval")])
+    run.result = _summary(run)
+    assert "已提交审批" in _task_message_content(run)
+    assert "二十分钟" in _task_message_content(run)
+    assert "verification_status" not in run.result and "citations" not in run.result
+    assert run.steps[0].result["citations"] == [{"chunk_id": "a"}]

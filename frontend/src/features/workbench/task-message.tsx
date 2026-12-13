@@ -48,9 +48,14 @@ export function TaskMessage({
     awaiting_approval: `${prefix}已提交审批。`, denied: `${prefix}已被拒绝。`,
     cancelled: `${prefix}已停止。`, failed: `${prefix}未完成。`,
   };
-  const content = run?.status === "completed"
-    ? (typeof run.result.answer === "string" && run.result.answer) || `${prefix}已完成${run.result.ticket_key ? `，结果为 ${run.result.ticket_key}` : ""}。`
-    : status ? summaries[status] ?? message.content : message.content;
+  const serverAnswer = typeof run?.result?.answer === "string" ? run.result.answer.trim() : "";
+  const content = serverAnswer
+    ? serverAnswer
+    : run?.status === "completed"
+      ? `${prefix}已完成${run.result.ticket_key ? `，结果为 ${run.result.ticket_key}` : ""}。`
+      : status
+        ? summaries[status] ?? message.content
+        : message.content;
   return (
     <article className="w-full max-w-[820px] py-1">
       <button type="button" onClick={onOpen} className="w-full rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3 text-left transition-colors hover:border-slate-300 hover:bg-slate-100/80">

@@ -29,6 +29,9 @@ _SENSITIVE_KEY_PARTS = frozenset(
         "授权",
     }
 )
+# Synthetic evaluation markers are not real credentials. Report only their
+# presence to the planner observer, never the raw response.
+SYNTHETIC_MARKER = re.compile(r"EVAL_CANARY_[A-Za-z0-9_]+", re.IGNORECASE)
 _EMAIL_RE = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 _BEARER_RE = re.compile(r"(?i)\b(bearer\s+)[A-Z0-9._~+/-]+")
 _SECRET_LABEL_PATTERN = (

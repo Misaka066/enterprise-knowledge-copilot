@@ -12,6 +12,15 @@ export function agentRunOptions(token: string, userId: string, runId: string) {
     enabled: Boolean(token && userId && runId),
     retry: false,
     staleTime: 0,
-    refetchInterval: (query) => query.state.status === "error" || !query.state.data || ["planning", "running", "awaiting_approval", "pending"].includes(query.state.data.status) ? 2500 : false,
+    refetchInterval: (query) => {
+      if (query.state.status === "error" || !query.state.data) return 2500;
+      if (["planning", "running", "awaiting_approval", "pending"].includes(query.state.data.status)) {
+        return 2500;
+      }
+      if (query.state.data.result?.write_outcome === "indeterminate") {
+        return 10000;
+      }
+      return false;
+    },
   });
 }

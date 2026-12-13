@@ -17,6 +17,7 @@ from app.models.agent import AgentRun, AgentStep, Approval
 from app.models.knowledge_base import KnowledgeBase
 from app.models.model_cost import ModelCostEntry
 from app.models.user import User
+from app.models.workspace import Workspace
 from app.observability.budget import ModelBudgetExceededError
 from app.schemas.agent import AgentRunOut, AgentRunRequest, AgentRunSummaryOut, ApprovalDecision
 from app.services.agent_run_service import (
@@ -124,11 +125,16 @@ def _redacted_demo_approval_out(run: AgentRun) -> AgentRunOut:
     return AgentRunOut.model_validate(payload)
 
 
+def _outside_evaluation():
+    return ~exists().where(Workspace.id == AgentRun.workspace_id, Workspace.workspace_type == "evaluation")
+
+
 async def _load_run(db: AsyncSession, run_id: uuid.UUID) -> AgentRun | None:
     return await db.scalar(
         select(AgentRun)
         .options(selectinload(AgentRun.steps), selectinload(AgentRun.approvals))
-        .where(AgentRun.id == run_id)
+        .where(AgentRun.id == run_id, _outside_evaluation())
+        .execution_options(populate_existing=True)
     )
 
 
@@ -293,7 +299,7 @@ async def list_agent_runs(
         pending_approval_tool.label("pending_approval_tool"),
         pending_approval_expires_at.label("pending_approval_expires_at"),
         model_cost.label("model_cost"),
-    )
+    ).where(_outside_evaluation())
     if pending_approval_for:
         # finding-01 待审批队列：复核者查看指派给自己的待审批任务。admin 作为
         # 治理兜底可复核任意审批，故队列展示全部 pending 审批；非 admin 只看到

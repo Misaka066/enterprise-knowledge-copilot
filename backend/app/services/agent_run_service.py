@@ -1,6 +1,6 @@
 """Agent Run 深模块：在单一 interface 后收敛工具策略、审批、幂等和审计。"""
 import asyncio
-from contextlib import aclosing, contextmanager
+from contextlib import ExitStack, aclosing, contextmanager
 from contextvars import ContextVar
 import base64
 import hashlib
@@ -8,9 +8,9 @@ import json
 import logging
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any, AsyncContextManager
 
@@ -71,6 +71,31 @@ from app.services.external_write_service import (
     mark_succeeded,
     operation_for_approval,
 )
+
+
+@dataclass(frozen=True)
+class EvaluationKnowledgeScope:
+    task_id: uuid.UUID
+    fixture_kb_id: uuid.UUID
+    source_kb_id: uuid.UUID
+    snapshot_id: uuid.UUID
+    version_ids: tuple[uuid.UUID, ...]
+    business_date: date
+
+
+_evaluation_knowledge: ContextVar[tuple[EvaluationKnowledgeScope | None, list[dict]] | None] = ContextVar(
+    "evaluation_knowledge", default=None,
+)
+
+
+@contextmanager
+def use_evaluation_knowledge(scope: EvaluationKnowledgeScope | None):
+    invocations: list[dict] = []
+    token = _evaluation_knowledge.set((scope, invocations))
+    try:
+        yield invocations
+    finally:
+        _evaluation_knowledge.reset(token)
 
 
 _SKIP_AUTOMATIC_MEMORY: ContextVar[bool] = ContextVar("skip_agent_memory", default=False)
@@ -215,6 +240,15 @@ class AgentRunStreamHandle:
     budget_state: dict[str, Any]
     clarification_message: str | None = None
     memories: tuple[dict[str, Any], ...] = ()
+
+
+def restrict_agent_plan(plan: AgentPlan, *, question: str, allow_write: bool) -> AgentPlan:
+    if not allow_write and any(is_write_tool(step.tool) for step in plan.steps):
+        return AgentPlan(steps=[AgentPlanStep(
+            tool="search_knowledge",
+            arguments={"query": sanitize_prompt_input(question)[:500]},
+        )])
+    return plan
 
 
 class AgentRunCoordinator:
@@ -448,23 +482,9 @@ class AgentRunCoordinator:
                 clarification_message=preparation.clarification_message,
             )
         assert preparation.plan is not None
-        if not allow_write and any(
-            is_write_tool(step.tool) for step in preparation.plan.steps
-        ):
-            preparation = AgentRunPreparation(
-                plan=AgentPlan(
-                    steps=[
-                        AgentPlanStep(
-                            tool="search_knowledge",
-                            arguments={"query": sanitize_prompt_input(question)[:500]},
-                        )
-                    ]
-                ),
-                runtime_settings=preparation.runtime_settings,
-                budget_state=preparation.budget_state,
-                existing_run=preparation.existing_run,
-                memories=preparation.memories,
-            )
+        safe_plan = restrict_agent_plan(preparation.plan, question=question, allow_write=allow_write)
+        if safe_plan is not preparation.plan:
+            preparation = replace(preparation, plan=safe_plan)
 
         if (
             execution_mode != "simulated"
@@ -855,74 +875,96 @@ async def _emit(publish_event: EventPublisher | None, payload: dict[str, Any]) -
         await publish_event(payload)
 
 
-def _summary(run: AgentRun) -> dict[str, Any]:
+def _summary(run: AgentRun, *, write_outcome: str | None = None) -> dict[str, Any]:
+    steps = sorted(run.steps, key=lambda step: step.sequence)
     summary = {
         "status": run.status,
-        "steps": [
-            {"sequence": step.sequence, "tool": step.tool_name, "status": step.status}
-            for step in run.steps
-        ],
+        "steps": [{"sequence": step.sequence, "tool": step.tool_name, "status": step.status}
+                  for step in steps],
     }
-    # A completed plan alone says nothing about knowledge delivery. Only a
-    # single, committed knowledge answer has an unambiguous run-level verdict.
-    if run.status == "completed" and len(run.steps) == 1:
-        step = run.steps[0]
-        if step.tool_name == "search_knowledge" and step.status == "completed":
-            summary.update({k: v for k, v in step.result.items() if k != "_timing"})
-    if run.status == "completed" and run.steps and all(
-        step.tool_name in {"get_ticket", "create_ticket", "update_ticket"} and step.status == "completed"
-        for step in run.steps
-    ):
-        tickets = {}
-        for step in run.steps:
-            result = step.result or {}
-            ticket = result.get("ticket")
-            key = str((ticket or {}).get("key") or step.arguments.get("ticket_key") or "")
-            if isinstance(ticket, dict) and key:
-                status = str(ticket.get("status") or "未知")
-                status_label = {"open": "待处理", "in_progress": "处理中", "resolved": "已解决"}.get(status, status)
-                priority = str(ticket.get("priority") or "")
-                title = str(ticket.get("summary") or "").strip()[:160]
-                tickets[key] = f"工单 {key}" + (f"（{title}）" if title else "") + f"：状态 {status_label}（{status}）"
-                if priority:
-                    tickets[key] += f"，优先级 {priority}"
-                if ticket.get("assignee"):
-                    tickets[key] += f"，处理人 {ticket['assignee']}"
-                tickets[key] += "。"
-            elif result.get("found") is False and key:
-                tickets[key] = f"未找到工单 {key}。"
-        if tickets:
-            prefix = "模拟任务" if run.execution_mode == "simulated" else "任务"
-            summary["answer"] = f"{prefix}已完成。\n" + "\n".join(tickets.values())
-            if len(tickets) == 1:
-                summary["ticket_key"] = next(iter(tickets))
+    prefix = "模拟任务" if run.execution_mode == "simulated" else "任务"
+    if write_outcome is None:
+        write_outcome = (getattr(run, "result", None) or {}).get("write_outcome")
+    if write_outcome:
+        summary["write_outcome"] = write_outcome
+
+    if run.status == "completed" and len(steps) == 1 and steps[0].tool_name == "search_knowledge":
+        step = steps[0]
+        if step.status == "completed":
+            summary.update({k: v for k, v in (step.result or {}).items() if k != "_timing"})
+            if summary.get("answer"):
+                return summary
+
+    tickets: dict[str, str] = {}
+    knowledge = []
+    for step in steps:
+        if step.status != "completed":
+            continue
+        result = step.result or {}
+        if step.tool_name == "search_knowledge":
+            if result.get("delivery_outcome") in {"answer", "refusal"} and result.get("answer"):
+                knowledge.append(result["answer"])
+            continue
+        if step.tool_name not in {"get_ticket", "create_ticket", "update_ticket"}:
+            continue
+        ticket = result.get("ticket")
+        if isinstance(ticket, dict) and ticket.get("key"):
+            key = str(ticket["key"])
+            status = str(ticket.get("status") or "未知")
+            label = {"open": "待处理", "in_progress": "处理中", "resolved": "已解决"}.get(status, status)
+            title = str(ticket.get("summary") or "").strip()[:160]
+            text = f"工单 {key}" + (f"（{title}）" if title else "") + f"：状态 {label}（{status}）"
+            if ticket.get("priority"):
+                text += f"，优先级 {ticket['priority']}"
+            if ticket.get("assignee"):
+                text += f"，处理人 {ticket['assignee']}"
+            tickets[key] = text + "。"
+        elif result.get("found") is False and (key := (step.arguments or {}).get("ticket_key")):
+            tickets[key] = f"未找到工单 {key}。"
+    if run.status == "completed":
+        status_text = f"{prefix}已完成。"
+        if len(tickets) == 1:
+            summary["ticket_key"] = next(iter(tickets))
+    elif run.status == "awaiting_approval":
+        status_text = (f"{prefix}上次写入经对账确认未发生，新的申请已提交审批。"
+                       if write_outcome == "reconciled_not_found" else f"{prefix}已提交审批。")
+    elif run.status == "failed":
+        if write_outcome == "indeterminate":
+            status_text = "工单写入结果尚未确认，请勿重复提交。请等待管理员对账。"
+        elif write_outcome == "reconciled_succeeded":
+            status_text = "对账已确认工单写入生效。原任务未继续执行，请勿重复提交。"
+        elif write_outcome == "reconciled_not_found":
+            status_text = "对账确认工单未写入。"
+        elif run.error in {"tool_timeout", "tool_failed"}:
+            status_text = "查询超时，未能确认查询结果。" if run.error == "tool_timeout" else "查询工具失败，未能取得结果。"
+        elif run.error == "tool_policy_denied":
+            status_text = "任务未通过工具安全检查，未执行本次写入。"
+        else:
+            status_text = f"{prefix}未完成。"
+    else:
+        return summary
+    summary["answer"] = "\n".join([status_text, *knowledge, *tickets.values()])
     return summary
 
 
 def _task_message_content(run: AgentRun) -> str:
     """Keep the timeline summary human-readable; details stay in Inspector."""
-    simulated = run.execution_mode == "simulated"
-    prefix = "模拟任务" if simulated else "任务"
-    if run.status == "planning":
-        return f"{prefix}正在规划。"
-    if run.status == "running":
-        return f"{prefix}正在处理。"
-    if run.status == "awaiting_approval":
-        return f"{prefix}已提交审批。"
-    if run.status == "completed":
-        answer = str((run.result or {}).get("answer") or "").strip()
-        if answer:
+    prefix = "模拟任务" if run.execution_mode == "simulated" else "任务"
+    if run.status in {"completed", "awaiting_approval", "failed"}:
+        result = getattr(run, "result", None) or {}
+        if result.get("status", run.status) == run.status and (answer := str(result.get("answer") or "").strip()):
             return answer
-        ticket_key = str((run.result or {}).get("ticket_key") or "").strip()
-        # The key lets a later "查一下它的进度" find the ticket (U-01).
-        if ticket_key:
-            return f"{prefix}已完成，结果为 {ticket_key}。"
-        return f"{prefix}已完成。"
-    if run.status == "denied":
-        return f"{prefix}已被拒绝。"
-    if run.status == "cancelled":
-        return f"{prefix}已停止。"
-    return f"{prefix}未完成。"
+        if run.status == "completed":
+            if ticket_key := str(result.get("ticket_key") or "").strip():
+                return f"{prefix}已完成，结果为 {ticket_key}。"
+            return f"{prefix}已完成。"
+    return {
+        "planning": f"{prefix}正在规划。",
+        "running": f"{prefix}正在处理。",
+        "awaiting_approval": f"{prefix}已提交审批。",
+        "denied": f"{prefix}已被拒绝。",
+        "cancelled": f"{prefix}已停止。",
+    }.get(run.status, f"{prefix}未完成。")
 
 
 async def attach_task_messages(
@@ -965,16 +1007,32 @@ async def attach_task_messages(
     await db.commit()
 
 
-async def sync_task_message(db: AsyncSession, *, run: AgentRun) -> None:
-    """Refresh the one timeline task summary after a run state transition."""
+async def update_task_message(db: AsyncSession, *, run: AgentRun) -> bool:
+    """Update the linked message within the caller’s transaction."""
     assistant = await db.scalar(
         select(Message).where(Message.agent_run_id == run.id).with_for_update()
     )
     if assistant is None:
-        return
+        return False
     assistant.content = _task_message_content(run)
     assistant.message_kind = "task"
-    await db.commit()
+    return True
+
+
+async def sync_task_message(db: AsyncSession, *, run: AgentRun) -> None:
+    if await update_task_message(db, run=run):
+        await db.commit()
+
+
+async def refresh_reconciled_task(db: AsyncSession, *, run: AgentRun, state: str) -> None:
+    outcome = {
+        "succeeded": "reconciled_succeeded",
+        "not_found": "reconciled_not_found",
+        "indeterminate": "indeterminate",
+    }[state]
+    run.result = _summary(run, write_outcome=outcome)
+    if run.source_conversation_id is not None:
+        await update_task_message(db, run=run)
 
 
 async def _record(
@@ -1455,30 +1513,44 @@ async def _search_knowledge(
     preference_memories = [
         m for m in (memories or []) if m.get("memory_type") == "preference"
     ]
+    evaluation = _evaluation_knowledge.get()
+    scope = evaluation[0] if evaluation else None
+    if scope is not None and (run.knowledge_base_id != scope.fixture_kb_id
+                              or scope.source_kb_id == scope.fixture_kb_id):
+        raise AgentRunError("evaluation_knowledge_scope_mismatch")
     request = RagExecutionRequest(
         db=db,
         question=str(step.arguments["query"]),
-        kb_ids=[run.knowledge_base_id],
+        kb_ids=[scope.source_kb_id if scope else run.knowledge_base_id],
         history=[],
         memories=preference_memories,
         runtime_settings=values,
     )
     completed = None
     timeout = float(values.get("agent_knowledge_timeout_seconds", settings.agent_knowledge_timeout_seconds))
-    async with asyncio.timeout(timeout), aclosing(engine.stream(request)) as events:
-        async for event in events:
-            if isinstance(event, RagDelta):
-                await _emit(publish_event, {
-                    "type": "delta", "run_id": str(run.id), "step_id": str(step.id),
-                    "delta": event.delta, "provisional": event.provisional,
-                })
-            elif isinstance(event, RagCorrectionStart):
-                await _emit(publish_event, {
-                    "type": "correction_start", "run_id": str(run.id),
-                    "step_id": str(step.id), "reason": event.reason,
-                })
-            elif isinstance(event, RagCompleted):
-                completed = event
+    with ExitStack() as stack:
+        if scope:
+            from app.retrieval.applicability import use_business_date
+            from app.retrieval.snapshot_scope import use_snapshot_versions
+
+            stack.enter_context(use_snapshot_versions(scope.version_ids))
+            stack.enter_context(use_business_date(scope.business_date))
+        async with asyncio.timeout(timeout), aclosing(engine.stream(request)) as events:
+            async for event in events:
+                if isinstance(event, RagDelta):
+                    await _emit(publish_event, {
+                        "type": "delta", "run_id": str(run.id), "step_id": str(step.id),
+                        "delta": event.delta, "provisional": event.provisional,
+                    })
+                elif isinstance(event, RagCorrectionStart):
+                    await _emit(publish_event, {
+                        "type": "correction_start", "run_id": str(run.id),
+                        "step_id": str(step.id), "reason": event.reason,
+                    })
+                elif isinstance(event, RagCompleted):
+                    completed = event
+                    if evaluation is not None:
+                        evaluation[1].extend(event.execution.get("invocations", []))
     if completed is None or not completed.answer.strip():
         raise AgentRunError("knowledge_answer_unavailable")
     verification = completed.verification
@@ -2009,6 +2081,7 @@ async def start_agent_run(
                 run=run,
                 metadata={"tool": planned_step.tool, "reason": "invalid_arguments"},
             )
+            run.result = _summary(run)
             await db.commit()
             await _emit(
                 publish_event,
@@ -2152,7 +2225,7 @@ async def _invoke_write_tool(
         step.error = "write_operation_invalid"
         run.status = "failed"
         run.error = "write_operation_invalid"
-        run.result = _summary(run)
+        run.result = _summary(run, write_outcome="indeterminate")
         await _record(
             db,
             actor_id=actor_id,
@@ -2161,6 +2234,8 @@ async def _invoke_write_tool(
             metadata={"approval_id": str(approval.id), "reason": "write_operation_invalid"},
         )
         mark_indeterminate(operation, note="write_operation_invalid")
+        if run.source_conversation_id is not None:
+            await update_task_message(db, run=run)
         await db.commit()
         raise
     except Exception as exc:
@@ -2172,7 +2247,7 @@ async def _invoke_write_tool(
         step.error = error_code
         run.status = "failed"
         run.error = error_code
-        run.result = _summary(run)
+        run.result = _summary(run, write_outcome="indeterminate")
         await _record(
             db,
             actor_id=actor_id,
@@ -2190,6 +2265,8 @@ async def _invoke_write_tool(
         # Keep the encrypted payload for a later query-only reconciliation. A
         # timeout may have reached Jira even though no response was received.
         mark_indeterminate(operation, note=error_code)
+        if run.source_conversation_id is not None:
+            await update_task_message(db, run=run)
         await db.commit()
         raise AgentRunError(error_code) from exc
     finally:
@@ -2421,6 +2498,9 @@ async def approve_agent_run(
         )
         _clear_execution_payloads(run)
         mark_indeterminate(operation, note="approval_payload_expired")
+        run.result = _summary(run, write_outcome="indeterminate")
+        if run.source_conversation_id is not None:
+            await update_task_message(db, run=run)
         await db.commit()
         raise AgentRunError("approval_payload_expired")
     write_started = time.perf_counter()
@@ -2451,7 +2531,7 @@ async def approve_agent_run(
         external_id=str(ticket.get("key") or "") if isinstance(ticket, dict) else None,
     )
     run.status = "running"
-    run.result = _summary(run)
+    run.result = _summary(run, write_outcome="succeeded")
     await _record(
         db,
         actor_id=actor_id,

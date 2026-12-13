@@ -164,6 +164,22 @@ def ticket_keys_in(text: str) -> list[str]:
     return [match.group(1) for match in _TICKET_KEY_RE.finditer(text or "")]
 
 
+def task_ticket_keys(run) -> list[str]:
+    """Extract actual ticket identities without consuming task display text."""
+    keys = []
+    for step in (run.steps if run is not None else ()):
+        if step.status != "completed" or step.tool_name not in {"get_ticket", "create_ticket", "update_ticket"}:
+            continue
+        ticket = (step.result or {}).get("ticket")
+        key = ticket.get("key") if isinstance(ticket, dict) else None
+        requested = (getattr(step, "arguments", None) or {}).get("ticket_key")
+        if requested and requested != key:
+            continue
+        if isinstance(key, str) and _TICKET_KEY_RE.fullmatch(key):
+            keys.append(key)
+    return keys
+
+
 _TICKET_WORD = re.compile(r"工单|单号|ticket|incident", re.IGNORECASE)
 
 
