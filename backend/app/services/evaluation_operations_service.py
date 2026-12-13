@@ -281,7 +281,7 @@ async def get_sampling_policy(db, user, kb_id):
         "enabled": bool(policy.enabled),
         "target_size": policy.target_size,
         "dataset_id": policy.dataset_id,
-        "last_collected_at": policy.last_collected_at,
+        "last_collected_at": (policy.last_result or {}).get("collected_at"),
         "next_refresh_at": policy.next_refresh_at,
         "last_result": policy.last_result or {},
     }
@@ -407,6 +407,33 @@ async def _collect(db, user, kb, policy, *, now):
     if not policy.enabled:
         raise HTTPException(409, "sampling_not_enabled")
     # KB 锁串行化手动/worker 收集；DB 唯一键是最终去重约束。Feedback 和会话共用 message id。
+    # Upgrade previously sampled ordinary messages when valid user feedback arrives later,
+    # preserving the original sample identity without double-counting independent sources.
+    existing_message_samples = list(await db.scalars(select(EvaluationSample).where(
+        EvaluationSample.knowledge_base_id == kb.id,
+        EvaluationSample.source_kind == "message",
+        EvaluationSample.source_message_id.is_not(None),
+    )))
+    upgraded = 0
+    for sample in existing_message_samples:
+        try:
+            message, _, author, scope = await _source(
+                db, kb, sample.source_message_id, actor=user, source_user_id=sample.source_user_id
+            )
+        except HTTPException as exc:
+            if exc.status_code not in {403, 404}:
+                raise
+            continue
+        feedbacks = await db.scalars(select(FeedbackCase).where(FeedbackCase.message_id == message.id)
+                                    .order_by(FeedbackCase.created_at, FeedbackCase.id))
+        feedback = next((f for f in feedbacks if _valid_feedback(f, kb, message, author.id, scope)), None)
+        if feedback:
+            sample.source_kind = "feedback"
+            sample.snapshot = {**(sample.snapshot or {}), "feedback_case_id": str(feedback.id)}
+            if sample.status == "annotated" and isinstance(sample.annotation, dict) and sample.annotation:
+                sample.annotation = {**sample.annotation, "source_kind": "feedback"}
+            upgraded += 1
+
     in_scope = exists().where(ConversationKnowledgeBase.conversation_id == Conversation.id,
                              ConversationKnowledgeBase.knowledge_base_id == kb.id)
     sampled = exists().where(EvaluationSample.knowledge_base_id == kb.id,
@@ -444,7 +471,8 @@ async def _collect(db, user, kb, policy, *, now):
                                 snapshot=snapshot, status="pending", annotation={}))
         added += 1
     await db.flush()
-    result = {"collected": added, "skipped": skipped, "collected_at": now.isoformat(),
+    result = {"collected": added, "skipped": skipped, "upgraded_feedback": upgraded,
+              "collected_at": now.isoformat(),
               "used_sample_ids": (policy.last_result or {}).get("used_sample_ids", [])}
     await _rotate_draft(db, user, kb, policy, now, result)
     policy.last_result = result
@@ -460,6 +488,70 @@ async def collect_samples(db, user, kb_id):
     result = await _collect(db, user, kb, policy, now=_now())
     await db.commit()
     return result
+
+
+async def repair_online_draft(db, user, kb_id):
+    """剔除回流草稿中来源已撤权或失效的样本而不暴露其正文，恢复轮换通道。
+
+    已发布的不可变题集版本保持原样（继续由 validate_source_cases 拦截读取/运行/导出）。
+    """
+    kb = await check_operations_access(db, user, kb_id, lock=True)
+    policy = await db.scalar(select(EvaluationSamplingPolicy).where(
+        EvaluationSamplingPolicy.knowledge_base_id == kb_id).with_for_update())
+    dataset = None
+    if policy and policy.dataset_id:
+        candidate = await db.get(EvalDataset, policy.dataset_id, with_for_update=True, populate_existing=True)
+        if candidate is not None and candidate.knowledge_base_id == kb.id and (
+            candidate.evaluation_config or {}
+        ).get("dataset_role") == "online":
+            dataset = candidate
+    if dataset is None:
+        rows = list(await db.scalars(select(EvalDataset).where(
+            EvalDataset.knowledge_base_id == kb.id).order_by(EvalDataset.created_at.asc())))
+        target = next((d for d in rows if (d.evaluation_config or {}).get("dataset_role") == "online"), None)
+        if target is not None:
+            dataset = await db.get(EvalDataset, target.id, with_for_update=True, populate_existing=True)
+    if not dataset or dataset.knowledge_base_id != kb.id or (
+        dataset.evaluation_config or {}
+    ).get("dataset_role") != "online":
+        raise HTTPException(404, "online_dataset_not_found")
+    old = list(dataset.draft_cases or [])
+    valid_cases = []
+    seen_sources: set[str] = set()
+    for case in old:
+        if not isinstance(case, dict) or not case.get("source_sample_id"):
+            continue
+        sid = str(case["source_sample_id"])
+        if sid in seen_sources:
+            continue
+        try:
+            await validate_source_cases(db, user, [case], kb.id, check_annotation=True)
+        except (HTTPException, ValueError):
+            continue
+        seen_sources.add(sid)
+        valid_cases.append(deepcopy(case))
+    evicted = len(old) - len(valid_cases)
+    dataset.draft_cases = valid_cases
+    rotation_status = "draft_repaired"
+    if policy:
+        cleaned = {k: v for k, v in (policy.last_result or {}).items() if k != "error"}
+        cleaned.update(
+            rotation_status="draft_repaired",
+            evicted_cases=evicted,
+            repaired_at=_now().isoformat(),
+        )
+        if policy.enabled:
+            await _rotate_draft(db, user, kb, policy, _now(), cleaned)
+            rotation_status = str(cleaned.get("rotation_status") or "draft_repaired")
+        policy.last_result = cleaned
+    await db.commit()
+    return {
+        "knowledge_base_id": str(kb.id),
+        "dataset_id": str(dataset.id),
+        "retained_cases": len(valid_cases),
+        "evicted_cases": evicted,
+        "rotation_status": rotation_status,
+    }
 
 
 async def process_sampling_policies():

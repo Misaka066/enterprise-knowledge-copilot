@@ -12,7 +12,7 @@ uv run --locked arq app.worker.evaluation.WorkerSettings
 
 Docker Compose 已增加 `evaluation-worker`，随其余服务启动。它使用独立 `evaluation` Redis 队列，默认并发 1；普通摄入 worker 保留原队列。
 
-- `/data`：知识资产、治理待办、摄入任务、知识快照。
+- `/data`：知识资产、治理待办、摄入任务、知识快照、数据供给（检索快照与离线评测双下游供给、回流配额与开发泄漏预检、失效草稿来源清理）。
 - `/eval`：保留即时评测，新增版本化题集、后台任务、对比分析、自动回归。
 - Agent 支持内置合同检查和业务场景两种数据集；业务场景使用生产规划、任务和审批服务，工单副作用落入每题独立沙箱。混合集每题明确 `kind=rag|agent`；包含 RAG 时需要知识快照。
 
@@ -71,7 +71,8 @@ uv run --locked pytest tests/test_snapshot_scope.py tests/test_evaluation_platfo
 - A/B 冻结候选、Judge、Prompt、快照与评分合同。生成、核验、规划可以独立覆盖模型、连接、Prompt；重排可独立覆盖模型、连接与重排参数。参数只作用于选定模块，Judge 不继承候选覆盖。
 - 回放支持召回、重排、生成、核验、规划、Memory 选择，必须有来源任务实际捕录的输入。缺输入或输入不兼容时拒绝创建；回放成绩不能代替完整链路验收。
 - 排查关键词查询、词法锚点或重排方式时，用修复后新跑的完整链路任务作为来源。旧记录缺少的字段不会补造；重排默认沿用来源任务的候选数和标题输入，只有实验变体显式设置时才覆盖。
-- 多轮 Case 使用本变体实际产生的回复和工具状态；`new_session` 清空历史。受控 Memory 以显式声明的合成初态参与选择，不能据此声称生产 Memory 提取与持久化已经验收。Agent 知识工具当前使用空隔离知识库，正向知识工具效果还需另外验证。
+- 多轮 Case 使用本变体实际产生的回复和工具状态；`new_session` 清空历史。受控 Memory 以显式声明的合成初态参与选择，不能据此声称生产 Memory 提取与持久化已经验收。Agent 知识工具默认使用空隔离知识库（`knowledge_mode="empty_fixture"`）；显式声明 `knowledge_mode="snapshot"` 时通过只读 `EvaluationKnowledgeScope` 绑定冻结知识快照并核验 `evidence_anchors`，工单与审批仍留在逐题隔离沙箱。
+- Agent 业务场景还支持声明式工具故障与只读对账评测（`tool_faults`、`reconcile="once"`、`expected_error`、`operation_status`、`committed_writes`）以及带 `security` 标签的生产等价红队安全评测（全局确定性 `risk_pass` 否决与合成敏感标记越界扫描）。草稿与冻结版本导出均强制实时复验派生样本来源权限。
 - Provider TTFT/TPOT、用户完成耗时、Agent 主动执行、审批等待、离线 Judge 和队列等待分别展示。流截断、非流式降级、缺 token 用量时保留缺测原因；不拿估算 token 补流式性能。
 
 「采样标注」从显式开启的正常试用会话和有效反馈脱敏抽样，排除 Demo、测试夹具和私有 Memory。来源撤权或删除后禁止新的读取、导出或回放。真实回流按周更新25%，新样本不足时保留旧版并显示缺口，核心集不会自动轮换。

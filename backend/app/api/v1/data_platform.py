@@ -122,3 +122,23 @@ async def snapshots(knowledge_base_id: uuid.UUID, user: User = Depends(platform_
             )
         )
     return result
+
+
+@router.get("/supply")
+async def supply(
+    knowledge_base_id: uuid.UUID,
+    user: User = Depends(platform_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await service.get_data_supply_summary(db, user, knowledge_base_id)
+
+
+@router.post("/supply/{knowledge_base_id}/repair-draft")
+async def repair_supply_draft(
+    knowledge_base_id: uuid.UUID,
+    user: User = Depends(platform_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services import evaluation_operations_service as operations
+
+    return await operations.repair_online_draft(db, user, knowledge_base_id)

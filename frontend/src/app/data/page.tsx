@@ -14,17 +14,23 @@ import { ListSkeleton } from "@/components/ui/skeleton";
 import { listKnowledgeBases } from "@/lib/api/domains/knowledge-bases";
 import { cancelJob, retryJob } from "@/lib/api/domains/documents";
 import {
+  collectOnlineSamples,
   createSnapshot,
   getDataOverview,
+  getDataSupply,
   listAssets,
   listDataJobs,
   listSnapshots,
+  repairSupplyDraft,
   type AssetFacet,
   type DataAsset,
   type DataJob,
   type DataOverview,
+  type DataSupplySummary,
   type KnowledgeSnapshot,
 } from "@/lib/api/domains/data-platform";
+import { exportDatasetVersion } from "@/lib/api/domains/evaluation-platform";
+import { ApiError } from "@/lib/api/transport";
 import { statusLabel, publishStatusLabel } from "@/lib/status-labels";
 import { applicabilityLabel, applicabilityLapsed } from "@/features/workbench/evidence";
 import type { KnowledgeBase } from "@/lib/api/types";
@@ -36,7 +42,30 @@ const tabs = [
   { id: "governance", label: "治理待办" },
   { id: "jobs", label: "摄入任务" },
   { id: "snapshots", label: "知识快照" },
+  { id: "supply", label: "数据供给" },
 ];
+const supplyRoleLabels: Record<string, string> = {
+  core: "核心集合",
+  online: "现网回流",
+  development: "开发调优",
+};
+const preflightReasonLabels: Record<string, string> = {
+  revoked_sources_in_draft: "草稿包含已撤权或失效来源，需先清理",
+  total_below_100: "有效独立样本不足 100 条",
+  rag_below_20: "RAG 有效样本不足 20 条",
+  agent_below_20: "Agent 有效样本不足 20 条",
+  development_leakage: "存在与已启动开发历史重复/近重复的泄漏样本",
+  core_overlap: "存在与已发布核心集重叠的样本",
+};
+
+function downloadSupplyJson(value: unknown, filename: string) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 const quality: Record<string, string> = {
   passed: "质量通过",
   degraded: "质量降级",
@@ -72,6 +101,9 @@ export default function DataPage() {
   const [assets, setAssets] = useState<DataAsset[]>([]);
   const [jobs, setJobs] = useState<DataJob[]>([]);
   const [snapshots, setSnapshots] = useState<KnowledgeSnapshot[]>([]);
+  const [supply, setSupply] = useState<DataSupplySummary | null>(null);
+  const [supplyDenied, setSupplyDenied] = useState(false);
+  const [supplyMessage, setSupplyMessage] = useState("");
   const overviewKey = JSON.stringify([currentWorkspaceId, kb, session.user?.id]);
   const [overviewResult, setOverview] = useState<{ key: string; data?: DataOverview; error?: boolean; time?: string } | null>(null);
   const overviewState = overviewResult?.key === overviewKey ? overviewResult : null;
@@ -80,6 +112,7 @@ export default function DataPage() {
   const [name, setName] = useState("");
   const [snapshotDate, setSnapshotDate] = useState("");
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -112,6 +145,8 @@ export default function DataPage() {
     setAssets([]);
     setJobs([]);
     setSnapshots([]);
+    setSupply(null);
+    setSupplyDenied(false);
     setOverview(null);
     if (!token || !currentWorkspaceId || session.user?.is_demo) return;
     const c = new AbortController();
@@ -178,10 +213,13 @@ export default function DataPage() {
     // A new scope, manual refresh or completed action always starts a visible request.
     setLoading(true);
     setError("");
+    setActionError("");
     setAssets([]);
     setJobs([]);
     setSnapshots([]);
-    if (!token || !currentWorkspaceId || session.user?.is_demo || (tab === "snapshots" && (!kb || !canSnapshot))) {
+    setSupply(null);
+    setSupplyDenied(false);
+    if (!token || !currentWorkspaceId || session.user?.is_demo || (["snapshots", "supply"].includes(tab) && (!kb || !canSnapshot))) {
       setLoading(false);
       return () => c.abort();
     }
@@ -204,6 +242,20 @@ export default function DataPage() {
         if (tab === "snapshots") {
           const rows = await listSnapshots(token!, kb, c.signal);
           if (current()) setSnapshots(rows);
+        } else if (tab === "supply") {
+          try {
+            const data = await getDataSupply(token!, kb, c.signal);
+            if (current()) {
+              setSupply(data);
+              setSupplyDenied(false);
+            }
+          } catch (err) {
+            if (err instanceof ApiError && err.status === 403) {
+              if (current()) setSupplyDenied(true);
+            } else {
+              throw err;
+            }
+          }
         } else if (tab === "jobs") {
           const rows = await listDataJobs(token!, params.toString(), c.signal);
           if (current()) {
@@ -237,12 +289,13 @@ export default function DataPage() {
   async function action(fn: () => Promise<unknown>) {
     const origin = scopeRef.current;
     setBusy(true);
-    setError("");
+    setActionError("");
+    setSupplyMessage("");
     try {
       await fn();
       if (origin === scopeRef.current) setRevision((v) => v + 1);
     } catch (e) {
-      if (origin === scopeRef.current) setError(e instanceof Error ? e.message : "操作失败，请重试。");
+      if (origin === scopeRef.current) setActionError(e instanceof Error ? e.message : "操作失败，请重试。");
     } finally {
       setBusy(false);
     }
@@ -271,7 +324,7 @@ export default function DataPage() {
     <main className="app-page space-y-5">
       <PageHeader
         title="数据中台"
-        description="日常知识资产健康巡检、治理待办、摄入流水线与可追溯知识快照。"
+        description="企业知识资产健康巡检、治理待办、不可变知识快照与线上脱敏样本双下游供给闭环。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isAdmin ? (
@@ -549,11 +602,14 @@ export default function DataPage() {
           setTab(v);
           setPage(0);
           setAssetFacet("all");
+          setSupplyMessage("");
         }}
         label="数据管理"
       />
 
       {error && <Alert variant="error">{error}</Alert>}
+      {actionError && <Alert variant="error">{actionError}</Alert>}
+      {supplyMessage && tab === "supply" && <Alert variant="success">{supplyMessage}</Alert>}
 
       {loading ? (
         <div role="status" aria-label="正在加载数据">
@@ -814,7 +870,400 @@ export default function DataPage() {
                 </section>
               ))}
 
-            {tab !== "snapshots" && (page > 0 || count === PAGE_SIZE) && (
+            {tab === "supply" &&
+              (!kb ? (
+                <EmptyState
+                  title="选择知识库查看数据供给"
+                  description="数据供给汇总单个知识库向下游检索快照与离线评测题集版本的供给血缘、配额与防泄漏预检。"
+                />
+              ) : !canSnapshot || supplyDenied ? (
+                <Alert>
+                  派生线上样本与数据供给受工作区运营权限保护，仅对知识库所有者兼工作区管理员（或平台管理员）开放；普通成员不会接触线上脱敏样本池。
+                </Alert>
+              ) : !supply ? (
+                <EmptyState title="暂无供给数据" description="当前知识库尚未生成供给记录。" />
+              ) : (
+                <section aria-label="双下游数据供给闭环" className="space-y-5">
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-medium text-brand-700">下游一 · 知识检索语料供给</p>
+                          <h2 className="mt-0.5 text-base font-semibold text-slate-950">冻结知识快照</h2>
+                        </div>
+                        <StatusBadge variant={supply.retrieval_supply.snapshots.available > 0 ? "success" : "neutral"}>
+                          可用快照 {supply.retrieval_supply.snapshots.available} / {supply.retrieval_supply.snapshots.total}
+                        </StatusBadge>
+                      </div>
+                      <p className="text-xs leading-5 text-slate-600">
+                        固定指定业务日的现行文档版本白名单与向量空间身份，供 RAG 检索对照与知识联动 Agent 评测只读消费。
+                      </p>
+                      <dl className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50/80 p-3 text-xs sm:grid-cols-3">
+                        <div>
+                          <dt className="text-slate-500">现行有效文档</dt>
+                          <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-950">
+                            {supply.retrieval_supply.served_documents}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">业务基准日</dt>
+                          <dd className="mt-1 font-mono font-medium text-slate-900">
+                            {supply.retrieval_supply.business_date}
+                          </dd>
+                        </div>
+                        <div className="col-span-2 sm:col-span-1">
+                          <dt className="text-slate-500">向量空间身份</dt>
+                          <dd className="mt-1 break-all font-mono text-slate-800">
+                            {supply.retrieval_supply.embedding_identity.embedding_provider || "默认"} /{" "}
+                            {supply.retrieval_supply.embedding_identity.embedding_model || "未指定"}
+                            {supply.retrieval_supply.embedding_identity.embedding_dim
+                              ? ` (${supply.retrieval_supply.embedding_identity.embedding_dim}d)`
+                              : ""}
+                          </dd>
+                        </div>
+                      </dl>
+                      {supply.retrieval_supply.snapshots.latest ? (
+                        <div className="rounded-lg border border-slate-200 px-3 py-2.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-medium text-slate-900">
+                              最新快照：{supply.retrieval_supply.snapshots.latest.name}
+                            </span>
+                            <StatusBadge
+                              variant={
+                                supply.retrieval_supply.snapshots.latest.status === "available" ? "neutral" : "warning"
+                              }
+                            >
+                              {supply.retrieval_supply.snapshots.latest.status === "available"
+                                ? "来源完整"
+                                : "来源不可用"}
+                            </StatusBadge>
+                          </div>
+                          <p className="mt-1 text-slate-500">
+                            基准日 {supply.retrieval_supply.snapshots.latest.business_date} ·{" "}
+                            {supply.retrieval_supply.snapshots.latest.version_count} 个文档版本
+                          </p>
+                          {supply.retrieval_supply.snapshots.latest.unavailable_reason ? (
+                            <p className="mt-1 text-amber-800">
+                              失效原因：{supply.retrieval_supply.snapshots.latest.unavailable_reason}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500">尚未创建知识快照，请先冻结一份基线快照。</p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-3 pt-1 text-sm">
+                        <Button size="sm" variant="secondary" onClick={() => setTab("snapshots")}>
+                          管理知识快照
+                        </Button>
+                        {supply.retrieval_supply.snapshots.latest?.status === "available" ? (
+                          <Link
+                            href={`/eval?kb=${kb}&mode=platform&tab=runs&snapshot=${encodeURIComponent(supply.retrieval_supply.snapshots.latest.id)}`}
+                            className="text-brand-700 hover:underline"
+                          >
+                            以最新快照发起评测 →
+                          </Link>
+                        ) : null}
+                      </div>
+                    </section>
+
+                    <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-medium text-brand-700">下游二 · 离线评测与回流供给</p>
+                          <h2 className="mt-0.5 text-base font-semibold text-slate-950">线上脱敏样本池与草稿轮换</h2>
+                        </div>
+                        <StatusBadge variant={supply.evaluation_supply.sampling.enabled ? "info" : "neutral"}>
+                          {supply.evaluation_supply.sampling.enabled ? "自动采样已开启" : "自动采样未开启"}
+                        </StatusBadge>
+                      </div>
+                      <p className="text-xs leading-5 text-slate-600">
+                        仅采集正常试用会话与有效用户反馈的用户原文（排除私有 Memory 与 Demo），每次读取和导出实时复验来源权限。
+                      </p>
+                      <dl className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50/80 p-3 text-xs sm:grid-cols-4">
+                        <div>
+                          <dt className="text-slate-500">待标注样本</dt>
+                          <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-950">
+                            {supply.evaluation_supply.sample_pool.visible_pending}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">已标注可用</dt>
+                          <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-emerald-800">
+                            {supply.evaluation_supply.sample_pool.visible_annotated}
+                          </dd>
+                          <dd className="mt-0.5 text-[11px] text-slate-500">
+                            RAG {supply.evaluation_supply.sample_pool.annotated_by_kind.rag} · Agent{" "}
+                            {supply.evaluation_supply.sample_pool.annotated_by_kind.agent}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">未入集且无泄漏</dt>
+                          <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-950">
+                            {supply.evaluation_supply.sample_pool.unused_acceptance_eligible}
+                          </dd>
+                          <dd className="mt-0.5 text-[11px] text-slate-500">
+                            轮换缺口 {supply.evaluation_supply.sampling.shortage}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">撤权已隔离</dt>
+                          <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-700">
+                            {supply.evaluation_supply.sample_pool.revoked_or_unavailable}
+                          </dd>
+                          <dd className="mt-0.5 text-[11px] text-slate-500">正文已屏蔽</dd>
+                        </div>
+                      </dl>
+                      {supply.evaluation_supply.sampling.blocked_error ? (
+                        <Alert variant="warning">
+                          上次自动轮换因草稿含失效来源被阻断（{supply.evaluation_supply.sampling.blocked_error}），请清理失效草稿来源后恢复。
+                        </Alert>
+                      ) : null}
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {supply.evaluation_supply.sampling.enabled ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              void action(async () => {
+                                await collectOnlineSamples(token!, kb);
+                                setSupplyMessage("已完成线上样本采集与回流草稿轮换检查。");
+                              })
+                            }
+                          >
+                            立即采集并检查轮换
+                          </Button>
+                        ) : null}
+                        {(supply.evaluation_supply.online_draft_preflight?.revoked_or_invalid_cases ?? 0) > 0 ||
+                        Boolean(supply.evaluation_supply.sampling.blocked_error) ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              void action(async () => {
+                                const res = await repairSupplyDraft(token!, kb);
+                                setSupplyMessage(
+                                  `已剔除 ${res.evicted_cases} 条失效来源草稿，保留 ${res.retained_cases} 条合法样本。`,
+                                );
+                              })
+                            }
+                          >
+                            清理失效草稿来源
+                          </Button>
+                        ) : null}
+                        <Link
+                          href={`/eval?kb=${kb}&mode=workbench`}
+                          className="px-1 text-sm text-brand-700 hover:underline"
+                        >
+                          前往采样策略与人工标注 →
+                        </Link>
+                      </div>
+                    </section>
+                  </div>
+
+                  {supply.evaluation_supply.online_draft_preflight ? (
+                    <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold text-slate-950">
+                            现网回流草稿 · 正式验收资格预检（{supply.evaluation_supply.online_draft_preflight.dataset_name}）
+                          </h3>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            轮换仅更新草稿；满足独立去重 ≥100 条、RAG/Agent 各 ≥20 条且零开发泄漏后，需在评测台显式发布不可变版本。
+                          </p>
+                        </div>
+                        <StatusBadge
+                          variant={supply.evaluation_supply.online_draft_preflight.acceptance_ready ? "success" : "warning"}
+                        >
+                          {supply.evaluation_supply.online_draft_preflight.acceptance_ready
+                            ? "满足正式验收供给条件"
+                            : "尚未满足验收门槛"}
+                        </StatusBadge>
+                      </div>
+                      <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
+                        <div className="rounded border border-slate-200 px-3 py-2">
+                          <dt className="text-slate-500">有效样本总数</dt>
+                          <dd className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900">
+                            {supply.evaluation_supply.online_draft_preflight.valid_cases} / 100
+                          </dd>
+                        </div>
+                        <div className="rounded border border-slate-200 px-3 py-2">
+                          <dt className="text-slate-500">RAG 样本</dt>
+                          <dd className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900">
+                            {supply.evaluation_supply.online_draft_preflight.rag_cases} / 20
+                          </dd>
+                        </div>
+                        <div className="rounded border border-slate-200 px-3 py-2">
+                          <dt className="text-slate-500">Agent 样本</dt>
+                          <dd className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900">
+                            {supply.evaluation_supply.online_draft_preflight.agent_cases} / 20
+                          </dd>
+                        </div>
+                        <div className="rounded border border-slate-200 px-3 py-2">
+                          <dt className="text-slate-500">开发历史泄漏</dt>
+                          <dd
+                            className={`mt-0.5 font-mono font-semibold tabular-nums ${
+                              supply.evaluation_supply.online_draft_preflight.development_conflict_count > 0
+                                ? "text-red-700"
+                                : "text-emerald-800"
+                            }`}
+                          >
+                            {supply.evaluation_supply.online_draft_preflight.development_conflict_count} 题
+                          </dd>
+                        </div>
+                        <div className="rounded border border-slate-200 px-3 py-2">
+                          <dt className="text-slate-500">核心集重叠 / 失效来源</dt>
+                          <dd className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900">
+                            {supply.evaluation_supply.online_draft_preflight.core_overlap_count} /{" "}
+                            {supply.evaluation_supply.online_draft_preflight.revoked_or_invalid_cases}
+                          </dd>
+                        </div>
+                      </dl>
+                      {supply.evaluation_supply.online_draft_preflight.blocking_reasons.length > 0 ? (
+                        <p className="text-xs text-amber-800">
+                          待解决项：
+                          {supply.evaluation_supply.online_draft_preflight.blocking_reasons
+                            .map((code) => preflightReasonLabels[code] ?? code)
+                            .join("；")}
+                        </p>
+                      ) : null}
+                    </section>
+                  ) : null}
+
+                  <section className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 id="supply-packages-caption" className="text-sm font-semibold text-slate-950">
+                          已发布评测题集版本供给清单与消费血缘
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          仅展示当前通过来源复验的冻结版本；导出前再次执行实时来源授权校验。
+                        </p>
+                      </div>
+                      <Link href={`/eval?kb=${kb}&mode=platform`} className="text-sm text-brand-700 hover:underline">
+                        前往评测中台发布新版本 →
+                      </Link>
+                    </div>
+                    {supply.evaluation_supply.published_packages.length === 0 ? (
+                      <EmptyState
+                        title="尚无已发布的评测数据包"
+                        description="在评测中台保存题集草稿并发布版本后，这里会展示快照关联、防泄漏预检与评测消费记录。"
+                      />
+                    ) : (
+                      <div
+                        tabIndex={0}
+                        role="region"
+                        aria-labelledby="supply-packages-caption"
+                        className="overflow-x-auto rounded-lg border border-slate-200 bg-white"
+                      >
+                        <table className="min-w-full border-collapse text-left text-sm">
+                          <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                            <tr>
+                              <th scope="col" className="px-4 py-3">
+                                数据集版本
+                              </th>
+                              <th scope="col" className="px-4 py-3">
+                                题量分布
+                              </th>
+                              <th scope="col" className="px-4 py-3">
+                                知识快照状态
+                              </th>
+                              <th scope="col" className="px-4 py-3">
+                                验收隔离预检
+                              </th>
+                              <th scope="col" className="px-4 py-3">
+                                下游消费记录
+                              </th>
+                              <th scope="col" className="px-4 py-3 text-right">
+                                供给操作
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {supply.evaluation_supply.published_packages.map((pkg) => (
+                              <tr key={pkg.version_id} className="hover:bg-slate-50/70">
+                                <th scope="row" className="px-4 py-3 font-medium text-slate-900">
+                                  <div className="space-y-1">
+                                    <p className="[overflow-wrap:anywhere]">
+                                      {pkg.dataset_name} · v{pkg.version_no}
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-normal text-slate-500">
+                                      <StatusBadge variant="neutral" dot={false}>
+                                        {supplyRoleLabels[pkg.dataset_role] ?? pkg.dataset_role}
+                                      </StatusBadge>
+                                      <span className="font-mono">{pkg.dataset_hash.slice(0, 10)}</span>
+                                    </div>
+                                  </div>
+                                </th>
+                                <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+                                  共 {pkg.case_count} 题（RAG {pkg.rag_count} / Agent {pkg.agent_count}）
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-xs">
+                                  {!pkg.requires_snapshot && !pkg.snapshot_id ? (
+                                    <span className="text-slate-500">隔离沙箱（免快照）</span>
+                                  ) : pkg.snapshot_status === "available" ? (
+                                    <StatusBadge variant="success">快照完整</StatusBadge>
+                                  ) : (
+                                    <StatusBadge variant="warning">快照不可用</StatusBadge>
+                                  )}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-xs">
+                                  {pkg.dataset_role === "development" ? (
+                                    <span className="text-slate-500">开发调优集（允许重跑）</span>
+                                  ) : pkg.development_conflict_count > 0 ? (
+                                    <StatusBadge variant="error">
+                                      开发泄漏 {pkg.development_conflict_count} 题
+                                    </StatusBadge>
+                                  ) : (
+                                    <StatusBadge variant="success">无开发泄漏</StatusBadge>
+                                  )}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+                                  运行 {pkg.task_count} 次（完成 {pkg.completed_task_count}） · 待处理问题{" "}
+                                  {pkg.open_issue_count}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                                  <div className="inline-flex items-center gap-2">
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void action(async () => {
+                                          const exported = await exportDatasetVersion(
+                                            token!,
+                                            pkg.dataset_id,
+                                            pkg.version_id,
+                                          );
+                                          downloadSupplyJson(
+                                            exported,
+                                            `${pkg.dataset_name}-v${pkg.version_no}.json`,
+                                          );
+                                        })
+                                      }
+                                    >
+                                      导出 JSON
+                                    </Button>
+                                    <Link
+                                      href={`/eval?kb=${kb}&mode=platform&tab=runs${pkg.snapshot_id ? `&snapshot=${encodeURIComponent(pkg.snapshot_id)}` : ""}`}
+                                      className="font-medium text-brand-700 hover:underline"
+                                    >
+                                      去评测 →
+                                    </Link>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+                </section>
+              ))}
+
+            {!["snapshots", "supply"].includes(tab) && (page > 0 || count === PAGE_SIZE) && (
               <div className="flex items-center justify-between border-t border-slate-200 pt-4">
                 <span className="text-xs text-slate-500">
                   第 {page + 1} 页 · 本页 {count} 条

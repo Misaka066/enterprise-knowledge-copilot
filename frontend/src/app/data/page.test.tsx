@@ -1,14 +1,15 @@
 import {render,screen,fireEvent,waitFor,act} from '@testing-library/react';
 import {it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {listKnowledgeBases} from '@/lib/api/domains/knowledge-bases';
-import {getDataOverview,listAssets,listDataJobs,listSnapshots} from '@/lib/api/domains/data-platform';
+import {collectOnlineSamples,getDataOverview,getDataSupply,listAssets,listDataJobs,listSnapshots,repairSupplyDraft} from '@/lib/api/domains/data-platform';
 import DataPage from './page';
 
 const {session}=vi.hoisted(()=>({session:{token:'test',currentWorkspaceId:'ws',user:{role:'admin',is_demo:false}}}));
 vi.mock('@/components/app-session-provider',()=>({useAppSession:()=>session}));
 vi.mock('@/lib/api/domains/documents',()=>({cancelJob:vi.fn(),retryJob:vi.fn()}));
 vi.mock('@/lib/api/domains/knowledge-bases',()=>({listKnowledgeBases:vi.fn()}));
-vi.mock('@/lib/api/domains/data-platform',()=>({getDataOverview:vi.fn(),listAssets:vi.fn(),listDataJobs:vi.fn(),listSnapshots:vi.fn(),createSnapshot:vi.fn()}));
+vi.mock('@/lib/api/domains/data-platform',()=>({getDataOverview:vi.fn(),getDataSupply:vi.fn(),listAssets:vi.fn(),listDataJobs:vi.fn(),listSnapshots:vi.fn(),createSnapshot:vi.fn(),repairSupplyDraft:vi.fn(),collectOnlineSamples:vi.fn()}));
+vi.mock('@/lib/api/domains/evaluation-platform',()=>({exportDatasetVersion:vi.fn()}));
 const asset={id:'doc',filename:'制度.md',knowledge_base_id:'kb',kb_name:'制度',status:'indexed',version_no:1,quality_status:'passed',publish_status:'published',quality_score:1,applicability:{status:'effective'},governance_reasons:['quality_status:degraded'],feedback_count:0,eval_case_count:0,candidate_version_no:2,candidate_status:{quality:'degraded',publish:'pending',index:'indexed'}};
 const defaultOverview={assets:{total:10,indexed:8,failed:1,processing:1,governance_todo:2,with_feedback:3,with_eval:4,candidate_pending:1},quality:{passed:7,degraded:2,failed:1,unassessed:0},applicability:{effective:8,not_yet_effective:0,expired:1,superseded:1,conflicts:1},jobs_24h:{total:5,pending:0,running:0,completed:4,cancelled:0,failed:1,success_rate:0.8},snapshots:{total:2,available:1,unavailable:1}};
 beforeEach(()=>{session.currentWorkspaceId='ws';session.user.role='admin';vi.mocked(listKnowledgeBases).mockResolvedValue([{id:'kb',name:'制度',current_user_permission:'read'}] as never);vi.mocked(getDataOverview).mockResolvedValue(defaultOverview as never);vi.mocked(listDataJobs).mockResolvedValue([]);vi.mocked(listSnapshots).mockResolvedValue([]);vi.mocked(listAssets).mockResolvedValue([asset]);});
@@ -171,4 +172,58 @@ it('慢概览不被轮询中止，也不阻塞任务进度，多次请求合并�
   expect(vi.mocked(getDataOverview).mock.calls[1][2]?.aborted).toBe(false);
   await act(async () => finish(defaultOverview));
   expect(getDataOverview).toHaveBeenCalledTimes(3);
+});
+
+it('数据供给视图对普通只读成员屏蔽线上样本，对授权管理者展示双下游供给与失效草稿清理', async () => {
+  session.user.role = 'user';
+  const view = render(<DataPage/>);
+  await screen.findByRole('option', {name: '制度'});
+  fireEvent.change(screen.getByLabelText('知识库'), {target: {value: 'kb'}});
+  fireEvent.click(screen.getByRole('button', {name: '数据供给'}));
+  expect(await screen.findByText(/派生线上样本与数据供给受工作区运营权限保护/)).toBeInTheDocument();
+  expect(getDataSupply).not.toHaveBeenCalled();
+  view.unmount();
+
+  session.user.role = 'admin';
+  const supplyFixture = {
+    knowledge_base_id: 'kb',
+    knowledge_base_name: '制度',
+    retrieval_supply: {
+      served_documents: 8,
+      business_date: '2026-11-20',
+      embedding_identity: {embedding_provider: 'dashscope', embedding_model: 'qwen-embed', embedding_dim: 1536},
+      snapshots: {
+        total: 2,
+        available: 1,
+        unavailable: 1,
+        latest: {id: 'snap-1', name: '基线快照', business_date: '2026-11-20', content_hash: 'abc1234567', version_count: 8, status: 'available', unavailable_reason: null, created_at: '2026-11-20T00:00:00Z'},
+      },
+    },
+    evaluation_supply: {
+      sampling: {enabled: true, target_size: 100, dataset_id: 'ds-online', last_collected_at: null, next_refresh_at: null, rotation_status: 'blocked', rotation_required: 25, rotation_available: 12, rotation_clean_available: 10, shortage: 13, blocked_error: 'source_or_policy_unavailable'},
+      sample_pool: {visible_pending: 5, visible_annotated: 42, revoked_or_unavailable: 2, pending_by_kind: {rag: 3, agent: 2}, annotated_by_kind: {rag: 26, agent: 16}, annotated_by_source: {message: 30, feedback: 12}, unused_annotated: 12, unused_acceptance_eligible: 10},
+      online_draft_preflight: {dataset_id: 'ds-online', dataset_name: '线上回流', total_draft_cases: 43, valid_cases: 42, revoked_or_invalid_cases: 1, rag_cases: 26, agent_cases: 16, development_conflict_count: 1, development_conflict_case_ids: ['sample:1'], core_overlap_count: 0, acceptance_ready: false, blocking_reasons: ['revoked_sources_in_draft', 'total_below_100', 'agent_below_20', 'development_leakage']},
+      published_packages: [{dataset_id: 'ds-core', dataset_name: 'Agent核心v2', version_id: 'ver-2', version_no: 2, dataset_role: 'core', kind: 'agent', dataset_hash: 'deadbeef123456', contract_version: 'evaluation-quality/v1', requires_snapshot: true, snapshot_id: 'snap-1', snapshot_status: 'available', case_count: 24, rag_count: 0, agent_count: 24, development_conflict_count: 0, task_count: 3, completed_task_count: 2, open_issue_count: 1, created_at: '2026-11-20T00:00:00Z'}],
+    },
+  };
+  vi.mocked(getDataSupply).mockResolvedValue(supplyFixture as never);
+  vi.mocked(repairSupplyDraft).mockResolvedValue({knowledge_base_id: 'kb', dataset_id: 'ds-online', retained_cases: 42, evicted_cases: 1, rotation_status: 'draft_repaired'});
+  vi.mocked(collectOnlineSamples).mockResolvedValue({collected: 2});
+
+  render(<DataPage/>);
+  await screen.findByRole('option', {name: '制度'});
+  fireEvent.change(screen.getByLabelText('知识库'), {target: {value: 'kb'}});
+  fireEvent.click(screen.getByRole('button', {name: '数据供给'}));
+  expect(await screen.findByLabelText('双下游数据供给闭环')).toBeInTheDocument();
+  expect(screen.getByText(/最新快照：基线快照/)).toBeInTheDocument();
+  expect(screen.getByText(/Agent核心v2 · v2/)).toBeInTheDocument();
+  expect(screen.getByText(/草稿包含已撤权或失效来源/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name: '清理失效草稿来源'}));
+  await waitFor(() => expect(repairSupplyDraft).toHaveBeenCalledWith('test', 'kb'));
+  expect(await screen.findByText(/已剔除 1 条失效来源草稿/)).toBeInTheDocument();
+
+  vi.mocked(repairSupplyDraft).mockRejectedValueOnce(new Error('服务暂不可用'));
+  fireEvent.click(await screen.findByRole('button', {name: '清理失效草稿来源'}));
+  expect(await screen.findByText('服务暂不可用')).toBeInTheDocument();
+  expect(screen.getByLabelText('双下游数据供给闭环')).toBeInTheDocument();
 });

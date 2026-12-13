@@ -1,8 +1,9 @@
 """知识快照和工作区数据治理聚合。权限在 API 入口校验。"""
+import math
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import and_, func, select, or_, exists
+from sqlalchemy import and_, case as sql_case, func, select, or_, exists
 from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,7 +11,15 @@ from app.config import settings
 from app.evaluation.provenance import sha256
 from app.models.chunk import Chunk
 from app.models.document import Document, DocumentVersion
-from app.models.evaluation_platform import KnowledgeSnapshot, EvalDataset, EvalDatasetVersion
+from app.models.evaluation_platform import (
+    EvalDataset,
+    EvalDatasetVersion,
+    EvaluationIssue,
+    EvaluationSample,
+    EvaluationSamplingPolicy,
+    EvaluationTask,
+    KnowledgeSnapshot,
+)
 from app.models.eval import EvalQuestion
 from app.models.feedback import FeedbackCase
 from app.models.ingest_job import IngestJob
@@ -540,3 +549,342 @@ async def list_data_jobs(db: AsyncSession, scope, limit: int = 100, offset: int 
     return [{**{c.name: getattr(job, c.name) for c in IngestJob.__table__.columns},
              "manual_retry_allowed": job.manual_retry_allowed,
              "filename": filename, "kb_id": kb_id, "kb_name": kb_name} for job, filename, kb_id, kb_name in rows]
+
+
+async def get_data_supply_summary(db: AsyncSession, user, kb_id: uuid.UUID) -> dict:
+    """数据中台双下游供给摘要（受运营权限与逐样本实时来源复验保护）。
+
+    下游一：知识检索语料快照供给；
+    下游二：线上脱敏样本回流、验收配额/防泄漏预检与版本化评测题集供给。
+    不返回内部 used_sample_ids 或任何已撤权样本的正文/作者信息。
+    """
+    from fastapi import HTTPException
+    from app.evaluation.eligibility import development_conflicts, overlaps
+    from app.services import evaluation_operations_service as operations
+    from app.services.evaluation_platform_service import dataset_requires_snapshot
+
+    kb = await operations.check_operations_access(db, user, kb_id)
+    day = business_today()
+    served_doc_count = int(await db.scalar(
+        select(func.count(Document.id)).where(
+            Document.knowledge_base_id == kb.id,
+            Document.current_version_id.is_not(None),
+            applicable_condition(day),
+        )
+    ) or 0)
+    runtime = await get_effective_settings(db)
+    emb_id = embedding_identity(runtime)
+    safe_embedding = {
+        "embedding_provider": emb_id.get("embedding_provider"),
+        "embedding_model": emb_id.get("embedding_model"),
+        "embedding_dim": emb_id.get("embedding_dim"),
+    }
+
+    snap_rows = list(await db.scalars(
+        select(KnowledgeSnapshot)
+        .where(KnowledgeSnapshot.knowledge_base_id == kb.id)
+        .order_by(KnowledgeSnapshot.created_at.desc())
+        .limit(200)
+    ))
+    snap_status_map: dict[uuid.UUID, tuple[str, str | None]] = {}
+    avail_snaps = unavail_snaps = 0
+    latest_snapshot = None
+    for idx, row in enumerate(snap_rows):
+        st, reason_code = await diagnose_snapshot(db, row)
+        snap_status_map[row.id] = (st, reason_code)
+        if st == "available":
+            avail_snaps += 1
+        else:
+            unavail_snaps += 1
+        if idx == 0:
+            latest_snapshot = {
+                "id": row.id,
+                "name": row.name,
+                "business_date": row.business_date,
+                "content_hash": row.content_hash,
+                "version_count": len((row.manifest or {}).get("versions") or []),
+                "status": st,
+                "unavailable_reason": SNAPSHOT_REASON_CODES.get(reason_code, reason_code) if reason_code else None,
+                "created_at": row.created_at,
+            }
+
+    policy = await db.scalar(
+        select(EvaluationSamplingPolicy).where(EvaluationSamplingPolicy.knowledge_base_id == kb.id)
+    )
+    last_res = (policy.last_result or {}) if policy else {}
+    used_ids: set[str] = set(str(x) for x in last_res.get("used_sample_ids", []))
+
+    datasets = list(await db.scalars(
+        select(EvalDataset).where(EvalDataset.knowledge_base_id == kb.id).order_by(EvalDataset.created_at.desc())
+    ))
+    dataset_by_id = {d.id: d for d in datasets}
+    candidate_online = dataset_by_id.get(policy.dataset_id) if (policy and policy.dataset_id) else None
+    online_dataset = (
+        candidate_online
+        if candidate_online is not None
+        and (candidate_online.evaluation_config or {}).get("dataset_role") == "online"
+        else None
+    )
+    if online_dataset is None:
+        online_dataset = next(
+            (d for d in reversed(datasets) if (d.evaluation_config or {}).get("dataset_role") == "online"),
+            None,
+        )
+
+    all_versions = list(await db.scalars(
+        select(EvalDatasetVersion)
+        .join(EvalDataset, EvalDataset.id == EvalDatasetVersion.dataset_id)
+        .where(EvalDataset.knowledge_base_id == kb.id)
+        .order_by(EvalDatasetVersion.created_at.desc(), EvalDatasetVersion.version_no.desc())
+    ))
+    if online_dataset is not None:
+        for v in all_versions:
+            if v.dataset_id == online_dataset.id:
+                used_ids.update(str(c["source_sample_id"]) for c in (v.cases or []) if isinstance(c, dict) and c.get("source_sample_id"))
+        used_ids.update(
+            str(c["source_sample_id"])
+            for c in (online_dataset.draft_cases or [])
+            if isinstance(c, dict) and c.get("source_sample_id")
+        )
+
+    samples = list(await db.scalars(
+        select(EvaluationSample)
+        .where(EvaluationSample.knowledge_base_id == kb.id)
+        .order_by(EvaluationSample.created_at.desc(), EvaluationSample.id)
+    ))
+    visible_pending = visible_annotated = revoked_or_unavailable = 0
+    pending_by_kind = {"rag": 0, "agent": 0}
+    annotated_by_kind = {"rag": 0, "agent": 0}
+    annotated_by_source = {"message": 0, "feedback": 0}
+    unused_annotated_cases: list[dict] = []
+
+    for sample in samples:
+        try:
+            await operations._check_sample(db, user, sample, kb)
+        except (HTTPException, ValueError):
+            revoked_or_unavailable += 1
+            continue
+        skind = "agent" if (sample.snapshot or {}).get("kind") == "agent" else "rag"
+        if sample.status == "pending":
+            visible_pending += 1
+            pending_by_kind[skind] += 1
+        elif sample.status == "annotated":
+            try:
+                annotated_case = operations._annotation(sample.annotation, sample)
+            except ValueError:
+                revoked_or_unavailable += 1
+                continue
+            visible_annotated += 1
+            annotated_by_kind[skind] += 1
+            if sample.source_kind in annotated_by_source:
+                annotated_by_source[sample.source_kind] += 1
+            if str(sample.id) not in used_ids:
+                unused_annotated_cases.append(annotated_case)
+
+    unused_conflicts = (
+        await development_conflicts(db, kb.id, unused_annotated_cases, viewer=user)
+        if unused_annotated_cases
+        else []
+    )
+    conflicted_unused_ids = {str(c.get("case_id")) for c in unused_conflicts}
+    unused_clean_cases = [c for c in unused_annotated_cases if str(c.get("case_id")) not in conflicted_unused_ids]
+
+    # Collect latest published core cases (that pass source checks) for core/online overlap preflight.
+    core_cases: list[dict] = []
+    seen_core_datasets: set[uuid.UUID] = set()
+    for v in all_versions:
+        d = dataset_by_id.get(v.dataset_id)
+        role = (v.evaluation_config or (d.evaluation_config if d else {}) or {}).get("dataset_role")
+        if role != "core" or v.dataset_id in seen_core_datasets:
+            continue
+        try:
+            await operations.validate_source_cases(db, user, v.cases, kb.id)
+        except (HTTPException, ValueError):
+            continue
+        seen_core_datasets.add(v.dataset_id)
+        core_cases.extend(c for c in (v.cases or []) if isinstance(c, dict))
+
+    online_preflight = None
+    if online_dataset is not None:
+        draft_rows = list(online_dataset.draft_cases or [])
+        valid_draft: list[dict] = []
+        revoked_draft = 0
+        seen_draft_sources: set[str] = set()
+        for c in draft_rows:
+            if not isinstance(c, dict) or not c.get("source_sample_id"):
+                revoked_draft += 1
+                continue
+            sid = str(c["source_sample_id"])
+            if sid in seen_draft_sources:
+                revoked_draft += 1
+                continue
+            try:
+                await operations.validate_source_cases(db, user, [c], kb.id, check_annotation=True)
+            except (HTTPException, ValueError):
+                revoked_draft += 1
+                continue
+            seen_draft_sources.add(sid)
+            valid_draft.append(c)
+        rag_draft = sum(1 for c in valid_draft if c.get("kind", online_dataset.kind) == "rag")
+        agent_draft = sum(1 for c in valid_draft if c.get("kind", online_dataset.kind) == "agent")
+        draft_dev_conflicts = (
+            await development_conflicts(db, kb.id, valid_draft, viewer=user) if valid_draft else []
+        )
+        draft_core_overlaps = overlaps(valid_draft, core_cases) if (valid_draft and core_cases) else []
+        reasons: list[str] = []
+        if revoked_draft > 0:
+            reasons.append("revoked_sources_in_draft")
+        if len(valid_draft) < 100:
+            reasons.append("total_below_100")
+        if rag_draft < 20:
+            reasons.append("rag_below_20")
+        if agent_draft < 20:
+            reasons.append("agent_below_20")
+        if draft_dev_conflicts:
+            reasons.append("development_leakage")
+        if draft_core_overlaps:
+            reasons.append("core_overlap")
+        online_preflight = {
+            "dataset_id": online_dataset.id,
+            "dataset_name": online_dataset.name,
+            "total_draft_cases": len(draft_rows),
+            "valid_cases": len(valid_draft),
+            "revoked_or_invalid_cases": revoked_draft,
+            "rag_cases": rag_draft,
+            "agent_cases": agent_draft,
+            "development_conflict_count": len(draft_dev_conflicts),
+            "development_conflict_case_ids": [str(c.get("case_id")) for c in draft_dev_conflicts[:20]],
+            "core_overlap_count": len(draft_core_overlaps),
+            "acceptance_ready": not reasons,
+            "blocking_reasons": reasons,
+        }
+
+    # Aggregate task & open issue consumption per dataset_version_id.
+    task_rows = (await db.execute(
+        select(
+            EvaluationTask.dataset_version_id,
+            func.count(EvaluationTask.id),
+            func.sum(sql_case((EvaluationTask.status == "completed", 1), else_=0)),
+        )
+        .where(EvaluationTask.knowledge_base_id == kb.id, EvaluationTask.dataset_version_id.is_not(None))
+        .group_by(EvaluationTask.dataset_version_id)
+    )).all()
+    task_stats = {vid: (int(total or 0), int(done or 0)) for vid, total, done in task_rows}
+
+    issue_rows = (await db.execute(
+        select(EvaluationTask.dataset_version_id, func.count(EvaluationIssue.id))
+        .join(EvaluationIssue, EvaluationIssue.task_id == EvaluationTask.id)
+        .where(
+            EvaluationIssue.knowledge_base_id == kb.id,
+            EvaluationTask.dataset_version_id.is_not(None),
+            EvaluationIssue.status.not_in(["resolved", "dismissed"]),
+        )
+        .group_by(EvaluationTask.dataset_version_id)
+    )).all()
+    open_issues_by_ver = {vid: int(cnt or 0) for vid, cnt in issue_rows}
+
+    published_packages: list[dict] = []
+    for v in all_versions[:30]:
+        d = dataset_by_id.get(v.dataset_id)
+        if not d:
+            continue
+        try:
+            await operations.validate_source_cases(db, user, v.cases, kb.id)
+        except (HTTPException, ValueError):
+            continue
+        vcases = [c for c in (v.cases or []) if isinstance(c, dict)]
+        role = (v.evaluation_config or d.evaluation_config or {}).get("dataset_role", "core")
+        needs_snap = dataset_requires_snapshot(v.kind, vcases)
+        snap_st = None
+        if v.snapshot_id:
+            if v.snapshot_id in snap_status_map:
+                snap_st = snap_status_map[v.snapshot_id][0]
+            else:
+                snap_obj = await db.get(KnowledgeSnapshot, v.snapshot_id)
+                snap_st = (await diagnose_snapshot(db, snap_obj))[0] if snap_obj else "unavailable"
+        rag_cnt = (
+            0
+            if v.kind == "agent_contract"
+            else sum(1 for c in vcases if c.get("kind", v.kind) == "rag")
+        )
+        agent_cnt = (
+            len(vcases)
+            if v.kind == "agent_contract"
+            else sum(1 for c in vcases if c.get("kind", v.kind) in {"agent", "agent_contract"})
+        )
+        dev_conflict_cnt = 0
+        if role in {"core", "online"} and vcases and v.kind != "agent_contract":
+            dev_conflict_cnt = len(await development_conflicts(db, kb.id, vcases, viewer=user))
+        t_total, t_done = task_stats.get(v.id, (0, 0))
+        published_packages.append({
+            "dataset_id": d.id,
+            "dataset_name": d.name,
+            "version_id": v.id,
+            "version_no": v.version_no,
+            "dataset_role": role,
+            "kind": v.kind,
+            "dataset_hash": v.dataset_hash,
+            "contract_version": (v.evaluation_config or {}).get("contract_version", "evaluation-quality/v1"),
+            "requires_snapshot": needs_snap,
+            "snapshot_id": v.snapshot_id,
+            "snapshot_status": snap_st,
+            "case_count": len(vcases),
+            "rag_count": rag_cnt,
+            "agent_count": agent_cnt,
+            "development_conflict_count": dev_conflict_cnt,
+            "task_count": t_total,
+            "completed_task_count": t_done,
+            "open_issue_count": open_issues_by_ver.get(v.id, 0),
+            "created_at": v.created_at,
+        })
+
+    target_size = policy.target_size if policy else 100
+    existing_online_len = len(online_dataset.draft_cases or []) if online_dataset else 0
+    rotation_required = (
+        target_size
+        if existing_online_len == 0
+        else max(target_size - existing_online_len, math.ceil(target_size * 0.25))
+    )
+    # Needed import for math.ceil: computed below without top-level change if needed.
+    return {
+        "knowledge_base_id": kb.id,
+        "knowledge_base_name": kb.name,
+        "retrieval_supply": {
+            "served_documents": served_doc_count,
+            "business_date": day.isoformat(),
+            "embedding_identity": safe_embedding,
+            "snapshots": {
+                "total": len(snap_rows),
+                "available": avail_snaps,
+                "unavailable": unavail_snaps,
+                "latest": latest_snapshot,
+            },
+        },
+        "evaluation_supply": {
+            "sampling": {
+                "enabled": bool(policy.enabled) if policy else False,
+                "target_size": target_size,
+                "dataset_id": policy.dataset_id if policy else (online_dataset.id if online_dataset else None),
+                "last_collected_at": (getattr(policy, "last_collected_at", None) or last_res.get("collected_at")) if policy else None,
+                "next_refresh_at": policy.next_refresh_at if policy else None,
+                "rotation_status": last_res.get("rotation_status", "not_configured" if not policy else "idle"),
+                "rotation_required": int(last_res.get("required", rotation_required)),
+                "rotation_available": len(unused_annotated_cases),
+                "rotation_clean_available": len(unused_clean_cases),
+                "shortage": max(0, int(last_res.get("required", rotation_required)) - len(unused_annotated_cases)),
+                "blocked_error": last_res.get("error"),
+            },
+            "sample_pool": {
+                "visible_pending": visible_pending,
+                "visible_annotated": visible_annotated,
+                "revoked_or_unavailable": revoked_or_unavailable,
+                "pending_by_kind": pending_by_kind,
+                "annotated_by_kind": annotated_by_kind,
+                "annotated_by_source": annotated_by_source,
+                "unused_annotated": len(unused_annotated_cases),
+                "unused_acceptance_eligible": len(unused_clean_cases),
+            },
+            "online_draft_preflight": online_preflight,
+            "published_packages": published_packages,
+        },
+    }
